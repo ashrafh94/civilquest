@@ -1,7 +1,7 @@
 // CivilQuest offline support.
 // Change VERSION whenever you upload new game files, so phones pick up the update.
-const VERSION = 'cq-v6';
-const CORE = ['./', './index.html', './config.js', './app.js', './styles.css', './courses/air-quality.js', './courses/intro-environmental.js', './courses/statics.js', './courses/fluid-mechanics.js', './courses/soil-mechanics.js', './courses/structural-analysis.js', './courses/surveying.js', './courses/transportation.js', './courses/water-wastewater.js', './courses/treatment-processes.js', './courses/water-resources.js', './privacy.html', './terms.html', './manifest.webmanifest',
+const VERSION = 'cq-v7';
+const CORE = ['./', './index.html', './config.js', './app.js', './custom-course.js', './styles.css', './courses/air-quality.js', './courses/intro-environmental.js', './courses/statics.js', './courses/fluid-mechanics.js', './courses/soil-mechanics.js', './courses/structural-analysis.js', './courses/surveying.js', './courses/transportation.js', './courses/water-wastewater.js', './courses/treatment-processes.js', './courses/water-resources.js', './privacy.html', './terms.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const LIBS = [
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',

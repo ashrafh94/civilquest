@@ -4,9 +4,16 @@ A gamified learning platform for civil engineering.
 
 - **Student app** (free): choose "I'm a student", join a class with a code and your name, pick a course, open a chapter and play its levels. Results go to the instructor's class automatically. Works in any phone browser, installs to the home screen, and is ready to wrap as an Android/iPhone app.
 - **Instructor portal** (`portal.html`): create an account, start a free trial with an invite code, create classes, share the class code or QR code, and watch live results. Paid subscriptions plug in later (see the end).
+- **Free launch offer**: every instructor can create classes and build courses free until 30 June 2027 (`freeUntil` in `config.js` and `freePeriod()` in `firestore.rules`; change both together).
+- **Course builder** (portal → Your courses → Build a course): instructors write their own courses (chapters, levels, calculation / multiple-choice / select-all questions, hints and feedback for common wrong answers), try them as a student, and create classes with them. Stored in `customCourses`; `custom-course.js` turns them into the same shape as the built-in course files.
+- **Student feedback**: "Send feedback" in the app (footer, chapter page, level result), tagged by course and level. Saved in `feedback` (admin-only; portal → Student feedback, with a course filter and CSV) and emailed to `feedbackEmail` in `config.js` through FormSubmit. The first email to a new address asks for a one-time confirmation.
 - **Courses**: one file per course in `courses/`. The first is **Air Quality Engineering**, with 6 chapters and 18 levels: adsorption warm-up, oxidation, condensation, biological treatment, choosing a technology, and a review. The content is generic: no institution, slide or syllabus references.
 
 "CivilQuest" is a working name. To rename, change `appName` in `config.js`, the names in `manifest.webmanifest`, and the `<title>` in `index.html` and `portal.html`.
+
+## Web address
+
+The website is served from the Convironment site at **https://convironment.com/civilquest/** (repository `convironment/convironment.github.io`, folder `civilquest/`). This repository stays the source and builds the Android app. After changing web files here, run `scripts/publish-web.sh /path/to/convironment.github.io` and push that repository. The old GitHub Pages address forwards visitors to the new one.
 
 ## Files
 
@@ -27,7 +34,7 @@ It uses the same Firebase project as Condenser Lab, in separate collections, so 
 
 1. **Publish the new security rules.** Firebase console → Firestore Database → Rules → replace everything with `firestore.rules` → Publish. These rules include the Condenser Lab rules, so the original game keeps working.
 2. **Create the GitHub repository.** github.com → New repository → name `civilquest` → Public → Create. Click **uploading an existing file**, drag in **everything from this folder, including the `courses` folder**, and click Commit. Then go to Settings → Pages → Deploy from a branch → `main` / root → Save.
-3. **Open the portal** at `https://ashrafh94.github.io/civilquest/portal.html`. Sign in with your existing lecturer email and password, and complete your profile. Your account is the administrator.
+3. **Open the portal** at `https://convironment.com/civilquest/portal.html`. Sign in with your existing lecturer email and password, and complete your profile. Your account is the administrator.
 4. **Invite colleagues.** Portal → Manage invite codes → create a code per colleague, with a trial length and a note. Send them the portal link and their code. Each code works once.
 5. **Create a class.** Portal → New class. Students join with the class code, or by scanning the QR code on the class page, which opens the app with the code already filled in.
 
@@ -51,7 +58,7 @@ The same app is packaged for the stores with Capacitor (`capacitor.config.json`,
 
 The app targets Android 16 (API 36), as Google Play requires for new apps.
 
-**Store listing basics:** category Education; audience 13+; privacy policy URL `https://ashrafh94.github.io/civilquest/privacy.html`; data collected: name (entered by the user), app activity (level results), device or other IDs (anonymous sign-in ID); no ads; data encrypted in transit; deletion on request.
+**Store listing basics:** category Education; audience 13+; privacy policy URL `https://convironment.com/civilquest/privacy.html`; data collected: name (entered by the user), app activity (level results), device or other IDs (anonymous sign-in ID); no ads; data encrypted in transit; deletion on request.
 
 ## Adding paid subscriptions later
 

@@ -2,13 +2,18 @@
 const CONFIG = {
   appName: 'CivilQuest',
   // Where instructors manage classes (the portal page of this site).
-  portalUrl: 'https://ashrafh94.github.io/civilquest/portal.html',
+  portalUrl: 'https://convironment.com/civilquest/portal.html',
   // The student app's address (used for class join links and QR codes).
-  appUrl: 'https://ashrafh94.github.io/civilquest/',
+  appUrl: 'https://convironment.com/civilquest/',
   // Accounts that can create invite codes for colleagues (your User UID).
   adminUids: ['Nt7TekxbV5e6gRcInxQmBZhWcD53'],
   // Stripe checkout link for instructor subscriptions. Leave empty until paid plans open.
   subscribeUrl: '',
+  // Every instructor can create classes and build courses free until the end of this day (launch offer).
+  // Keep it in step with the date in firestore.rules (instructorActive).
+  freeUntil: '2027-06-30',
+  // Student feedback is saved for the admin in the portal and also emailed here.
+  feedbackEmail: 'info@convironment.com',
   // Your Firebase project (same project as Condenser Lab; separate collections).
   firebase: {
     apiKey: 'AIzaSyBebhBHI7sBnk2w_EKW2UOzz1cCEmxGYd8',

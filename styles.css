@@ -211,3 +211,17 @@ button.course:hover{border-color:var(--cold)}
 .cvmark circle:nth-child(1){fill:#e4572e}.cvmark circle:nth-child(2){fill:#0c2e45}.cvmark circle:nth-child(3){fill:#123f5e}.cvmark circle:nth-child(4){fill:#185077}.cvmark circle:nth-child(5){fill:#1f6190}.cvmark circle:nth-child(6){fill:#2672aa}.cvmark circle:nth-child(7){fill:#2b7cc4}.cvmark circle:nth-child(8){fill:#4590d3}.cvmark circle:nth-child(9){fill:#5aa3df}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .cvmark circle:nth-child(1){fill:#e4572e}:root:not([data-theme="light"]) .cvmark circle:nth-child(2){fill:#ffffff}:root:not([data-theme="light"]) .cvmark circle:nth-child(3){fill:#e6f1fa}:root:not([data-theme="light"]) .cvmark circle:nth-child(4){fill:#cfe4f5}:root:not([data-theme="light"]) .cvmark circle:nth-child(5){fill:#b6d6ef}:root:not([data-theme="light"]) .cvmark circle:nth-child(6){fill:#9ec8ea}:root:not([data-theme="light"]) .cvmark circle:nth-child(7){fill:#86bae4}:root:not([data-theme="light"]) .cvmark circle:nth-child(8){fill:#6eaddf}:root:not([data-theme="light"]) .cvmark circle:nth-child(9){fill:#5aa3df}}
 :root[data-theme="dark"] .cvmark circle:nth-child(1){fill:#e4572e}:root[data-theme="dark"] .cvmark circle:nth-child(2){fill:#ffffff}:root[data-theme="dark"] .cvmark circle:nth-child(3){fill:#e6f1fa}:root[data-theme="dark"] .cvmark circle:nth-child(4){fill:#cfe4f5}:root[data-theme="dark"] .cvmark circle:nth-child(5){fill:#b6d6ef}:root[data-theme="dark"] .cvmark circle:nth-child(6){fill:#9ec8ea}:root[data-theme="dark"] .cvmark circle:nth-child(7){fill:#86bae4}:root[data-theme="dark"] .cvmark circle:nth-child(8){fill:#6eaddf}:root[data-theme="dark"] .cvmark circle:nth-child(9){fill:#5aa3df}
+
+/* Course builder and feedback */
+.field textarea{resize:vertical;width:100%;box-sizing:border-box}
+.danger-link{color:var(--bad)}
+.linkbtn:disabled{opacity:.35;cursor:default;text-decoration:none}
+.blevels{margin:8px 0;padding-left:1.4rem;display:flex;flex-direction:column;gap:8px}
+.blevels li{border-bottom:1px solid var(--line);padding:6px 0}
+.blevels li>div:first-child{margin-bottom:4px}
+.bstep{display:flex;flex-direction:column;gap:10px}
+.bopt,.btrap{align-items:flex-end;flex-wrap:wrap}
+.bok{display:flex;align-items:center;gap:6px;font-size:.88rem;padding-bottom:10px;min-width:6rem}
+.fbitem{border-bottom:1px solid var(--line);padding:12px 0}
+.ratepick{gap:4px}
+.rate{text-decoration:none}

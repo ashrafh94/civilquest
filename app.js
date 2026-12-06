@@ -2,8 +2,9 @@
 const APP = (typeof CONFIG!=='undefined' && CONFIG.appName) || 'CivilQuest';
 // Running inside the Android/iOS app (Capacitor) rather than a browser
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform==='function' && window.Capacitor.isNativePlatform());
-const footer = () => `<p class="note footer"><span class="cvby"><svg class="cvmark" viewBox="0 0 82 88" aria-hidden="true"><circle cx="69.0" cy="18.0" r="3.2"/><circle cx="51.6" cy="8.7" r="4.0"/><circle cx="32.0" cy="10.600000000000001" r="4.9"/><circle cx="16.7" cy="23.1" r="5.8"/><circle cx="11.0" cy="42.0" r="6.6"/><circle cx="16.7" cy="60.900000000000006" r="7.5"/><circle cx="32.0" cy="73.4" r="8.3"/><circle cx="51.6" cy="75.3" r="9.2"/><circle cx="69.0" cy="66.0" r="10.0"/></svg>by Convironment</span><br>© ${new Date().getFullYear()} Convironment, LLC · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>`;
+const footer = () => `<p class="note footer"><span class="cvby"><svg class="cvmark" viewBox="0 0 82 88" aria-hidden="true"><circle cx="69.0" cy="18.0" r="3.2"/><circle cx="51.6" cy="8.7" r="4.0"/><circle cx="32.0" cy="10.600000000000001" r="4.9"/><circle cx="16.7" cy="23.1" r="5.8"/><circle cx="11.0" cy="42.0" r="6.6"/><circle cx="16.7" cy="60.900000000000006" r="7.5"/><circle cx="32.0" cy="73.4" r="8.3"/><circle cx="51.6" cy="75.3" r="9.2"/><circle cx="69.0" cy="66.0" r="10.0"/></svg>by Convironment</span><br>© ${new Date().getFullYear()} Convironment, LLC · <button class="linkbtn" type="button" data-feedback>Send feedback</button> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>`;
 const app = document.getElementById('app');
+app.addEventListener('click', e => { const b = e.target.closest('[data-feedback]'); if (b){ e.preventDefault(); renderFeedback(b.dataset.feedback ? JSON.parse(b.dataset.feedback) : {}); } });
 const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const starStr = (n, of=3) => Array.from({length:of},(_,i)=>`<span class="star ${i<n?'':'off'}">★</span>`).join('');
 function fmt(v){ if (v === null || v === undefined || isNaN(v)) return '?'; const a = Math.abs(v); return (a !== 0 && a < 0.001) ? v.toExponential(3) : (a >= 100 ? v.toFixed(2) : v.toPrecision(5)); }
@@ -19,12 +20,26 @@ function openCourse(id){
   buildLabels(); return true;
 }
 
+// Instructor-built courses: kept on the phone after the first download so they open offline
+let CUSTOM = store.get('custom-courses', {}) || {};
+if (window.CustomCourses) Object.entries(CUSTOM).forEach(([id, d]) => { try { CustomCourses.register(id, d); } catch(e){} });
+async function fetchCustomCourse(id){
+  if (!window.CustomCourses || !/^c-[A-Za-z0-9]{6,30}$/.test(id||'')) return false;
+  const ok = await initFirebase(); if (!ok) return !!(window.COURSES||{})[id];
+  try {
+    const snap = await FB.db.collection('customCourses').doc(id).get();
+    if (!snap.exists) return !!(window.COURSES||{})[id];
+    const d = snap.data(); delete d.updatedAt; delete d.createdAt;
+    CUSTOM[id] = d; store.set('custom-courses', CUSTOM); CustomCourses.register(id, d); return true;
+  } catch(e){ return !!(window.COURSES||{})[id]; }
+}
+
 let PROFILE = store.get('profile', null);   // {role, name, classCode, className, ownerUid, courseId}
 const saveProfile = () => store.set('profile', PROFILE);
 let stars = {};
 const loadStars = () => { stars = store.get('stars-'+COURSE.id, {}) || {}; };
 const saveStars = () => store.set('stars-'+COURSE.id, stars);
-let S = null; let view = 'role';
+let S = null; let view = 'role'; let PREVIEW = false;   // PREVIEW: an instructor trying out their own course; nothing is sent
 
 let SLIP_LABELS = {};
 function buildLabels(){
@@ -90,6 +105,7 @@ window.addEventListener('online', retry);
 setInterval(retry, 20000);
 
 function sendStatusHtml(){
+  if (PREVIEW) return `<p class="note">Preview mode. Results aren’t sent anywhere.</p>`;
   if (!PROFILE || !PROFILE.classCode) return `<p class="note">Practice mode. Join a class to send your results to an instructor.</p>`;
   if (!fbConfigured()) return `<p class="note">Saving isn’t set up on this copy of the app.</p>`;
   if (!PENDING.length && FB.refused) return `<p class="fb mid">${esc(PROFILE.className||'Your class')} isn’t accepting results right now. Your instructor may have closed it. Your stars are still saved on this phone.</p>`;
@@ -185,6 +201,7 @@ function renderJoin(err, preCode, preName){
       const d = snap.data();
       if (d.active === false) return renderJoin('This class is closed. Ask your instructor for a new code.', c, name);
       PROFILE = {role:'student', name, classCode:c, className:d.name||c, ownerUid:d.ownerUid, courseId:d.course||null}; saveProfile();
+      if (PROFILE.courseId && !(window.COURSES||{})[PROFILE.courseId]) await fetchCustomCourse(PROFILE.courseId);
       if (PROFILE.courseId && openCourse(PROFILE.courseId)) renderChapters(); else renderCourses();
     } catch(err2){ renderJoin('Couldn’t check the code right now. Try again in a moment.', c, name); }
   };
@@ -239,7 +256,7 @@ function renderChapters(){
           <span class="meter" aria-label="${done} of ${ls.length} levels done"><i style="width:${ls.length?Math.round(done/ls.length*100):0}%"></i></span></span>
         <span class="chstars">${starStr(1,1)} ${got}/${ls.length*3}</span></button>`; }).join('')}
   </div>
-  <p class="note">Plant cases are hypothetical teaching exercises. Property data and simplified equipment limits are for learning, not design.</p>`;
+  <p class="note">${C.custom?'Course written by your instructor.':'Plant cases are hypothetical teaching exercises. Property data and simplified equipment limits are for learning, not design.'} <button class="linkbtn" type="button" data-feedback="${esc(JSON.stringify({course:C.id}))}">Send feedback on this course</button></p>`;
   wireHeader({label:'Courses', go:renderCourses});
   const j=document.getElementById('joinnow'); if(j) j.onclick=()=>renderJoin();
   app.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>renderChapter(b.dataset.ch));
@@ -370,7 +387,7 @@ function stepPanel(){
   const prog = `<div class="progress">${S.steps.map((_,k)=>`<i class="${k<S.i?'done':k===S.i?'now':''}"></i>`).join('')}</div>`;
   let body = '';
   if (st.type==='num'){
-    body = `<p class="prompt">${st.prompt}</p><div class="eq">${st.eq}</div>
+    body = `<p class="prompt">${st.prompt}</p>${st.eq?`<div class="eq">${st.eq}</div>`:''}
       <form class="answer" id="numform"><input id="ans-${st.key}" inputmode="decimal" autocomplete="off" placeholder="e.g. ${st.unit==='K'?'280.0':'0.0123'}" aria-label="${st.title}" ${S.locked?'disabled':''}>
       <span class="unit">${st.unit}</span><button class="btn" type="submit" ${S.locked?'disabled':''}>Check</button>
       <button class="btn ghost" type="button" id="hintbtn">Hint</button></form>`;
@@ -527,7 +544,7 @@ function finish(){
   const n = S.mistakes===0?3:S.mistakes<=2?2:1;
   stars[S.L.id]=Math.max(stars[S.L.id]||0,n); saveStars();
   S.result = {name:PROFILE.name||'Student', classCode:PROFILE.classCode, ownerUid:PROFILE.ownerUid, course:COURSE.id, chapter:S.L.ch, level:S.L.id, stars:n, mistakes:S.mistakes, slips:S.slips};
-  if (PROFILE.classCode && fbConfigured()) queueResult(S.result);
+  if (PROFILE.classCode && fbConfigured() && !PREVIEW && (!PROFILE.courseId || PROFILE.courseId===COURSE.id || !COURSE.custom)) queueResult(S.result);
   S.finished=true; S.earned=n; renderLevel();
 }
 
@@ -538,7 +555,79 @@ function resultPanel(){
     <p class="prompt">${S.mistakes===0?'Clean run. No mistakes.':`${S.mistakes} ${S.mistakes===1?'slip':'slips'} along the way.`}</p>
     <p class="fb hint"><b>Debrief.</b> ${S.L.debrief}</p>
     <div class="sendbox"><h4>Your result</h4><div id="sendstatus" role="status" aria-live="polite">${sendStatusHtml()}</div></div>
-    <div class="row">${hasNext?`<button class="btn" id="nextlvl">${nextLabel}</button>`:''}<button class="btn ghost" id="again">Replay</button><button class="btn ghost" id="map2">Chapter levels</button></div>`;
+    <div class="row">${hasNext?`<button class="btn" id="nextlvl">${nextLabel}</button>`:''}<button class="btn ghost" id="again">Replay</button><button class="btn ghost" id="map2">Chapter levels</button></div>
+    <p class="note">Something wrong or confusing in this level? <button class="linkbtn" type="button" data-feedback="${esc(JSON.stringify({course:COURSE.id, level:S.L.id}))}">Tell us</button></p>`;
+}
+
+// ---- Feedback: goes to the CivilQuest team (saved in Firestore and emailed), tagged by course ----
+let FBK = null;   // the feedback being written, kept if the student goes back and returns
+function renderFeedback(ctx){
+  const prevView = view, prevS = S, prevCourse = COURSE;
+  const back = () => { if (prevS && prevView==='level'){ S = prevS; view='level'; renderLevel(); } else if (prevView==='chapters' && prevCourse){ COURSE=prevCourse; renderChapters(); } else if (prevView==='role') renderRole(); else renderCourses(); };
+  view='feedback';
+  ctx = ctx || {};
+  if (!FBK || ctx.course !== undefined) FBK = {course: ctx.course || (prevCourse && prevCourse.id) || '', level: ctx.level || null, rating:0, message: FBK ? FBK.message : '', email: FBK ? FBK.email : ''};
+  const list = Object.values(window.COURSES||{});
+  const C = (window.COURSES||{})[FBK.course]; const L = C && FBK.level ? C.levels.find(l=>l.id===FBK.level) : null;
+  const tmp = document.createElement('div');
+  const plain = h => { tmp.innerHTML = h; return tmp.textContent; };
+  app.innerHTML = header({label:'Back', go:back}) + `
+  <section class="card signin">
+    <h4>Send feedback</h4>
+    <h2 class="herotitle">Tell us what you think</h2>
+    <p class="prompt">Found a mistake, got stuck, or have an idea? Your note goes straight to the ${esc(APP)} team.</p>
+    <form id="fbform" class="opts" novalidate>
+      <label class="field"><span>Which course is it about?</span><select id="fb-course">
+        <option value="">The app in general</option>
+        ${list.map(c=>`<option value="${esc(c.id)}" ${c.id===FBK.course?'selected':''}>${esc(c.title)}</option>`).join('')}</select></label>
+      ${L?`<p class="note">About: <b>${esc(plain(L.name))}</b> <button class="linkbtn" type="button" id="fb-nolevel">(not this level)</button></p>`:''}
+      <div class="field"><span>How would you rate it? (optional)</span>
+        <div class="row ratepick" role="radiogroup" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button type="button" class="linkbtn rate" role="radio" aria-checked="${FBK.rating===n}" data-r="${n}" aria-label="${n} star${n>1?'s':''}"><span class="star ${n<=FBK.rating?'':'off'}" style="font-size:1.8rem">★</span></button>`).join('')}</div></div>
+      <label class="field"><span>Your feedback</span><textarea id="fb-msg" rows="6" maxlength="2000" placeholder="What worked, what didn’t, what should we add?">${esc(FBK.message)}</textarea></label>
+      <label class="field"><span>Your email, if you’d like a reply (optional)</span><input id="fb-email" type="email" autocomplete="email" maxlength="120" value="${esc(FBK.email)}"></label>
+      <p class="fb bad" id="fb-err" hidden></p>
+      <div class="row"><button class="btn" type="submit" id="fb-send">Send feedback</button></div>
+      <p class="note">We store your note with the course, your name${PROFILE&&PROFILE.classCode?' and class':''}, and your email if you give it. See our <a href="privacy.html">privacy policy</a>.</p>
+    </form>
+  </section>`;
+  wireHeader({label:'Back', go:back});
+  const keep = () => { FBK.message=document.getElementById('fb-msg').value; FBK.email=document.getElementById('fb-email').value; FBK.course=document.getElementById('fb-course').value; };
+  document.getElementById('fb-course').onchange=()=>{ keep(); FBK.level=null; renderFeedbackKeep(); };
+  const nl=document.getElementById('fb-nolevel'); if(nl) nl.onclick=()=>{ keep(); FBK.level=null; renderFeedbackKeep(); };
+  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ keep(); const n=+b.dataset.r; FBK.rating = FBK.rating===n?0:n; renderFeedbackKeep(); });
+  function renderFeedbackKeep(){ view=prevView; S=prevS; COURSE=prevCourse; renderFeedback(); }
+  document.getElementById('fbform').onsubmit=async e=>{ e.preventDefault(); keep();
+    const err=document.getElementById('fb-err'); const msg=FBK.message.trim(); const email=FBK.email.trim();
+    if (msg.length<3){ err.hidden=false; err.textContent='Write a few words first.'; return; }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ err.hidden=false; err.textContent='That email address doesn’t look right. Fix it or leave it empty.'; return; }
+    const btn=document.getElementById('fb-send'); btn.disabled=true; btn.textContent='Sending…'; err.hidden=true;
+    const Cn=(window.COURSES||{})[FBK.course]; const Ln=Cn&&FBK.level?Cn.levels.find(l=>l.id===FBK.level):null;
+    const rec = {course:FBK.course||'general', courseTitle:Cn?Cn.title:'The app in general', level:Ln?Ln.id:0, levelName:Ln?plain(Ln.name).slice(0,120):'',
+      rating:FBK.rating|0, message:msg.slice(0,2000), email:email.slice(0,120), name:String((PROFILE&&PROFILE.name)||'').slice(0,60),
+      classCode:(PROFILE&&PROFILE.classCode)||'', className:String((PROFILE&&PROFILE.className)||'').slice(0,80), platform:NATIVE?'android':'web'};
+    const ok = await sendFeedback(rec);
+    if (!ok){ btn.disabled=false; btn.textContent='Send feedback'; err.hidden=false; err.textContent='Couldn’t send right now. Check your connection and try again. Your note is still here.'; return; }
+    FBK = null;
+    app.innerHTML = header({label:'Back', go:back}) + `<section class="card signin"><h4>Feedback sent</h4><h2 class="herotitle">Thank you!</h2>
+      <p class="prompt">We read every note. ${email?'If you asked a question, we’ll reply by email.':''}</p><div class="row"><button class="btn" id="fb-done" type="button">Back</button></div></section>`;
+    wireHeader({label:'Back', go:back}); document.getElementById('fb-done').onclick=back;
+  };
+}
+
+async function sendFeedback(rec){
+  const tasks = [];
+  if (fbConfigured()) tasks.push((async()=>{ const ok = await initFirebase(); if(!ok) throw new Error('offline');
+    await FB.db.collection('feedback').add({...rec, uid:FB.uid, v:1, at: firebase.firestore.FieldValue.serverTimestamp()}); })());
+  const to = typeof CONFIG!=='undefined' && CONFIG.feedbackEmail;
+  if (to) tasks.push((async()=>{
+    const res = await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(to), {method:'POST', headers:{'Content-Type':'application/json', 'Accept':'application/json'},
+      body: JSON.stringify({_subject:`${APP} feedback: ${rec.courseTitle}${rec.rating?` (${rec.rating}★)`:''}`, _template:'table', _captcha:'false', ...(rec.email?{_replyto:rec.email}:{}),
+        Course:rec.courseTitle, 'Course ID':rec.course, Level:rec.levelName||'', Rating:rec.rating?rec.rating+' of 5':'not given', Feedback:rec.message,
+        Student:rec.name||'', Class:rec.classCode?`${rec.className} (${rec.classCode})`:'practice mode', 'Reply email':rec.email||'not given', App:rec.platform})});
+    if (!res.ok) throw new Error('email '+res.status); })());
+  if (!tasks.length) return false;
+  const out = await Promise.allSettled(tasks);
+  return out.some(r=>r.status==='fulfilled');
 }
 
 // ---- Install as an app ----
@@ -577,12 +666,20 @@ if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.App){
 // ---- Start ----
 (function boot(){
   const q = new URLSearchParams(location.search); const code = (q.get('class')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const preview = (q.get('course')||'').replace(/[^A-Za-z0-9-]/g,'');
+  if (preview){ history.replaceState(null,'',location.pathname); app.innerHTML = header() + '<p class="note">Loading the course…</p>';
+    PREVIEW = true; PROFILE = Object.assign({name:'Instructor preview'}, PROFILE||{}, {role:'student'}); saveProfile();
+    fetchCustomCourse(preview).then(()=>{ if (openCourse(preview)) renderChapters(); else { renderCourses(); } });
+    return; }
+  if (PROFILE && PROFILE.courseId && CUSTOM[PROFILE.courseId]) fetchCustomCourse(PROFILE.courseId).then(ok=>{ if (ok && view==='courses') renderCourses(); });
   if (code){ history.replaceState(null,'',location.pathname); PROFILE=Object.assign({}, PROFILE||{}, {role:'student'}); saveProfile();
     if (PROFILE.classCode !== code) return renderJoin(null, code); }
   if (!PROFILE || !PROFILE.role) return renderRole();
   if (PROFILE.role==='instructor') return renderInstructor();
   if (!PROFILE.name) return renderJoin();
   if (PROFILE.courseId && openCourse(PROFILE.courseId)) return renderChapters();
+  if (PROFILE.courseId && !(window.COURSES||{})[PROFILE.courseId]){ app.innerHTML = header() + '<p class="note">Loading your class’s course…</p>';
+    return fetchCustomCourse(PROFILE.courseId).then(()=>{ if (openCourse(PROFILE.courseId)) renderChapters(); else renderCourses(); }); }
   renderCourses();
 })();
 if (PENDING.length) initFirebase();

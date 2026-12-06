@@ -7,6 +7,8 @@ rules_version = '2';
 //   instructors/{uid}    one profile per instructor; plan status can only become 'trial' with a valid invite
 //   classes/{code}       created by instructors with an active plan; students can look up a code
 //   attempts/{id}        students add results to an open class; only that class's instructor can read them
+//   customCourses/{id}   courses instructors build in the portal; anyone signed in can open one, only the owner edits
+//   feedback/{id}        students send feedback from the app; only the admin can read it
 //
 // Condenser Lab (original game)
 //   results/{id}         unchanged
@@ -20,9 +22,17 @@ service cloud.firestore {
     function inviteDoc(code) { return /databases/$(database)/documents/invites/$(code); }
     function classDoc(code) { return /databases/$(database)/documents/classes/$(code); }
 
-    // Paid (Stripe extension custom claim), invited trial still running, or admin
+    // Launch offer: every instructor with a profile is active until 1 July 2027 (00:00 UTC).
+    // Keep in step with freeUntil in config.js.
+    function freePeriod() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.time < timestamp.date(2027, 7, 1)
+        && exists(instructorDoc(request.auth.uid));
+    }
+
+    // Paid (Stripe extension custom claim), invited trial still running, launch offer, or admin
     function instructorActive() {
-      return isAdmin()
+      return isAdmin() || freePeriod()
         || (signedIn() && request.auth.token.get('stripeRole', '') == 'instructor')
         || (signedIn() && exists(instructorDoc(request.auth.uid))
             && get(instructorDoc(request.auth.uid)).data.status == 'trial'
@@ -95,6 +105,43 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.at == request.time;
       allow read, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow update: if false;
+    }
+
+    function validCourse(d) {
+      return d.keys().hasOnly(['ownerUid', 'title', 'field', 'blurb', 'chapters', 'levels', 'nextLevel', 'nextId', 'v', 'createdAt', 'updatedAt'])
+        && d.ownerUid == request.auth.uid
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.chapters is list && d.chapters.size() <= 40
+        && d.levels is list && d.levels.size() <= 400
+        && d.updatedAt == request.time;
+    }
+
+    match /customCourses/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if instructorActive() && validCourse(request.resource.data)
+        && id.matches('c-[A-Za-z0-9]{6,30}');
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && validCourse(request.resource.data);
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /feedback/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['course', 'courseTitle', 'level', 'levelName', 'rating', 'message', 'email', 'name', 'classCode', 'className', 'platform', 'uid', 'v', 'at'])
+        && request.resource.data.course is string && request.resource.data.course.size() <= 60
+        && request.resource.data.courseTitle is string && request.resource.data.courseTitle.size() <= 200
+        && request.resource.data.level is int && request.resource.data.levelName is string && request.resource.data.levelName.size() <= 200
+        && request.resource.data.rating is int && request.resource.data.rating >= 0 && request.resource.data.rating <= 5
+        && request.resource.data.message is string && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 2000
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.classCode is string && request.resource.data.classCode.size() <= 12
+        && request.resource.data.className is string && request.resource.data.className.size() <= 80
+        && request.resource.data.platform is string && request.resource.data.platform.size() <= 20
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+      allow read, delete: if isAdmin();
       allow update: if false;
     }
 

@@ -10,13 +10,19 @@ const fmtDate = d => d ? d.toLocaleDateString([], {day:'numeric', month:'short',
 
 // Mistake labels for every course
 const LABELS = {};
-Object.values(window.COURSES||{}).forEach(C=>{ const L=Object.assign({}, C.labels||{}); C.levels.forEach(lv=>C.buildSteps(lv).forEach(x=>{
+const computeLabels = C=>{ const L=Object.assign({}, C.labels||{}); C.levels.forEach(lv=>C.buildSteps(lv).forEach(x=>{
   (x.options||[]).forEach((o,k)=>{ if(o.lab) L[`${x.key}-${k}`]=o.lab; });
   (x.traps||[]).forEach(t=>{ if(t.lab) L[t.id]=t.lab; });
   if (x.type==='num' && !L['arith-'+x.key]) L['arith-'+x.key]='Other error: '+x.title;
   if (x.missLab) L[x.key+'-miss']=x.missLab;
   if (x.type==='match' && x.lab) L[x.key+'-wrong']=x.lab;
-})); LABELS[C.id]=L; });
+})); LABELS[C.id]=L; };
+Object.values(window.COURSES||{}).forEach(computeLabels);
+const BUILTIN = new Set(Object.keys(window.COURSES||{}));
+const plain = h => { const t=document.createElement('div'); t.innerHTML=String(h==null?'':h); return t.textContent; };
+// Launch offer: free for every instructor until the end of CONFIG.freeUntil (local time)
+const freeEnd = () => { const d = CONFIG.freeUntil ? new Date(CONFIG.freeUntil+'T23:59:59') : null; return d && !isNaN(d) ? d : null; };
+const inFreePeriod = () => { const d=freeEnd(); return !!d && new Date() <= d; };
 
 const configured = typeof CONFIG!=='undefined' && CONFIG.firebase && CONFIG.firebase.apiKey && !/PASTE/.test(CONFIG.firebase.apiKey) && typeof firebase!=='undefined';
 let auth, db, USER=null, PROFILE=null, CLAIMS={}, unsub=null, unsubClasses=null, SIGNING_UP=false, unsubAdmin=null;
@@ -32,8 +38,9 @@ function topbar(){
 function access(){
   if (isAdmin(USER)) return {ok:true, label:'Administrator', kind:'admin'};
   if (CLAIMS.stripeRole === 'instructor') return {ok:true, label:'Subscription active', kind:'paid'};
-  if (PROFILE && PROFILE.status==='trial' && PROFILE.trialEnds && PROFILE.trialEnds.toDate() > new Date())
+  if (PROFILE && PROFILE.status==='trial' && PROFILE.trialEnds && PROFILE.trialEnds.toDate() > new Date() && !(inFreePeriod() && PROFILE.trialEnds.toDate() < freeEnd()))
     return {ok:true, label:`Free trial until ${fmtDate(PROFILE.trialEnds.toDate())}`, kind:'trial'};
+  if (PROFILE && inFreePeriod()) return {ok:true, label:`Free until ${fmtDate(freeEnd())}`, kind:'free'};
   if (PROFILE && PROFILE.status==='trial') return {ok:false, label:'Trial ended', kind:'ended'};
   return {ok:false, label:'No active plan', kind:'none'};
 }
@@ -54,9 +61,9 @@ function renderAuth(mode='signin', msg=''){
       <label class="field"><span>Institution</span><input id="up-inst" autocomplete="organization" required maxlength="120"></label>
       <label class="field"><span>Email</span><input id="up-email" type="email" autocomplete="username" required></label>
       <label class="field"><span>Password (at least 8 characters)</span><input id="up-pass" type="password" autocomplete="new-password" minlength="8" required></label>
-      <label class="field"><span>Invite code (optional, for a free trial)</span><input id="up-invite" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></label>
+      <label class="field"><span>Invite code (optional)</span><input id="up-invite" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></label>
       <div class="row"><button class="btn" type="submit">Create account</button></div>
-      <p class="note">Without an invite code, your account is created and you can subscribe when paid plans open.</p>
+      <p class="note">${inFreePeriod()?`Free for every instructor until ${fmtDate(freeEnd())}: create classes and build your own courses. No invite code or payment needed.`:'Without an invite code, your account is created and you can subscribe when paid plans open.'}</p>
     </form>`}
     <p class="note" id="amsg" role="alert">${esc(msg)}</p>
   </section>`;
@@ -110,7 +117,7 @@ async function createProfile(user, name, inst, invite){
 
 // ---- Home: plan + classes ----
 function renderHome(){
-  if (unsub){ unsub(); unsub=null; } stopAdmin();
+  if (unsub){ unsub(); unsub=null; } stopAdmin(); leaveBuilder();
   const a = access();
   main.innerHTML = `
   <section class="card">
@@ -121,13 +128,18 @@ function renderHome(){
     ${a.ok ? '' : `<p class="fb mid">${a.kind==='ended'?'Your free trial has ended.':'You don’t have an active plan yet.'} ${CONFIG.subscribeUrl?`<a href="${esc(CONFIG.subscribeUrl)}" target="_blank" rel="noopener">Subscribe</a> to create classes.`:'Paid plans are opening soon. If a colleague invited you, enter your invite code below.'}</p>
       <form id="f-inv" class="row"><label class="field"><span>Invite code</span><input id="inv-code" autocomplete="off" autocapitalize="characters" maxlength="20"></label><button class="btn" type="submit" style="align-self:flex-end">Activate trial</button></form><p class="note" id="invmsg"></p>`}
   </section>
-  ${isAdmin(USER)?`<div class="row"><button class="btn ghost" id="admin" type="button">Manage invite codes</button></div>`:''}
+  ${isAdmin(USER)?`<div class="row"><button class="btn ghost" id="admin" type="button">Manage invite codes</button><button class="btn ghost" id="feedback" type="button">Student feedback</button></div>`:''}
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:center"><h4>Your courses</h4>${a.ok?'<button class="btn" id="newcourse" type="button">Build a course</button>':''}</div>
+    <p class="note">Write your own course: chapters, levels, calculation and multiple-choice questions, hints and feedback for common mistakes. Then create a class with it.</p>
+    <div class="classlist" id="mycourses"><p class="note">Loading your courses…</p></div>
+  </section>
   <section class="card">
     <div class="row" style="justify-content:space-between;align-items:center"><h4>Your classes</h4>${a.ok?'<button class="btn" id="newclass" type="button">New class</button>':''}</div>
     <div id="newform" hidden>
       <form id="f-class" class="opts">
         <label class="field"><span>Class name</span><input id="c-name" maxlength="80" placeholder="e.g. Air pollution control, Section 2" required></label>
-        <label class="field"><span>Course</span><select id="c-course">${Object.values(window.COURSES||{}).map(c=>`<option value="${c.id}">${esc(c.title)}</option>`).join('')}</select></label>
+        <label class="field"><span>Course</span><select id="c-course">${courseOptions()}</select></label>
         <div class="row"><button class="btn" type="submit">Create class</button><button class="btn ghost" id="c-cancel" type="button">Cancel</button></div>
         <p class="note" id="cmsg"></p>
       </form>
@@ -135,6 +147,9 @@ function renderHome(){
     <div class="classlist" id="classes"><p class="note">Loading your classes…</p></div>
   </section>`;
   const ad=$('admin'); if(ad) ad.onclick=renderAdmin;
+  const fbk=$('feedback'); if(fbk) fbk.onclick=renderFeedbackInbox;
+  const nco=$('newcourse'); if(nco) nco.onclick=()=>openBuilder(null);
+  loadMyCourses();
   const nc=$('newclass'); if(nc) nc.onclick=()=>{ $('newform').hidden=false; $('c-name').focus(); };
   const cc=$('c-cancel'); if(cc) cc.onclick=()=>{ $('newform').hidden=true; };
   const fc=$('f-class'); if(fc) fc.onsubmit=async e=>{ e.preventDefault(); await createClass($('c-name').value.trim(), $('c-course').value); };
@@ -232,7 +247,8 @@ function renderClass(c){
 
 function renderResults(){
   const C=(window.COURSES||{})[CLS.course]; const labels=LABELS[CLS.course]||{};
-  if (!C){ $('status').textContent='This class uses a course this portal doesn’t have.'; return; }
+  if (!C){ const cls=CLS; $('status').textContent='Loading the course…';
+    ensureCourse(cls.course).then(ok=>{ if (CLS!==cls) return; if (ok) renderResults(); else $('status').textContent='This class uses a course that has been deleted, so results can’t be shown by level.'; }); return; }
   const key = n => n.toLowerCase().replace(/\s+/g,' ');
   const students={};
   ROWS.forEach(r=>{ const k=key(r.name); const s=students[k]=students[k]||{name:r.name, levels:{}, last:null}; const l=s.levels[r.level]=s.levels[r.level]||{stars:0,attempts:0}; l.stars=Math.max(l.stars,r.stars); l.attempts++; if(r.at&&(!s.last||r.at>s.last)) s.last=r.at; });
@@ -240,7 +256,7 @@ function renderResults(){
   const tally={}; ROWS.forEach(r=>Object.entries(r.slips).forEach(([k,c])=>{ const t=tally[k]=tally[k]||{count:0,students:new Set(),levels:new Set()}; t.count+=(c|0)||1; t.students.add(key(r.name)); t.levels.add(r.level); }));
   const top=Object.entries(tally).sort((a,b)=>b[1].students.size-a[1].students.size||b[1].count-a[1].count).slice(0,10);
   const maxS=top.length?top[0][1].students.size:1;
-  const lname = id => { const L=C.levels.find(l=>l.id===id); return L?L.name:('Level '+id); };
+  const lname = id => { const L=C.levels.find(l=>l.id===id); return L?plain(L.name):('Level '+id); };
   $('status').textContent = ROWS.length ? `${ROWS.length} results from ${list.length} students. Updates live as students play.` : 'No results yet. They appear here the moment a student finishes a level.';
   $('out').innerHTML = `
   <div class="casegrid">
@@ -253,7 +269,7 @@ function renderResults(){
   </section>
   <section class="card" style="margin-top:16px"><h4>Students</h4>
     ${list.length?`<div class="tablewrap"><table class="roster"><thead><tr><th></th>${C.chapters.map(ch=>`<th class="chgroup" colspan="${C.levels.filter(l=>l.ch===ch.id).length}">${esc(ch.title)}</th>`).join('')}<th></th></tr>
-      <tr><th>Student</th>${C.chapters.map(ch=>C.levels.filter(l=>l.ch===ch.id).map((l,k)=>`<th title="${esc(l.name)}">${k+1}</th>`).join('')).join('')}<th>Last active</th></tr></thead><tbody>
+      <tr><th>Student</th>${C.chapters.map(ch=>C.levels.filter(l=>l.ch===ch.id).map((l,k)=>`<th title="${esc(plain(l.name))}">${k+1}</th>`).join('')).join('')}<th>Last active</th></tr></thead><tbody>
       ${list.map(s=>`<tr><td>${esc(s.name)}</td>${C.chapters.map(ch=>C.levels.filter(l=>l.ch===ch.id).map(l=>{ const v=s.levels[l.id]; return `<td>${v?`<span title="${v.attempts} attempt(s)">${starStr(v.stars)}</span>`:'<span class="note">–</span>'}</td>`; }).join('')).join('')}<td class="note">${s.last?s.last.toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}</td></tr>`).join('')}
       </tbody></table></div>`:'<p class="note">No students yet.</p>'}
   </section>`;
@@ -265,7 +281,7 @@ function downloadCsv(){
   const stamp=d=>`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`;
   const lines=[['Time','Student','Chapter','Level','Level name','Stars','Mistakes','Mistake codes','Mistake descriptions'].map(q).join(',')];
   ROWS.slice().sort((a,b)=>(a.at||0)-(b.at||0)).forEach(r=>{ const L=C&&C.levels.find(l=>l.id===r.level); const ch=C&&C.chapters.find(c=>c.id===r.chapter);
-    lines.push([r.at?stamp(r.at):'', r.name, ch?ch.title:r.chapter, r.level, L?L.name:'', r.stars, r.mistakes, Object.entries(r.slips).map(([k,v])=>`${k}:${v}`).join(';'), Object.keys(r.slips).map(k=>labels[k]||k).join('; ')].map(q).join(',')); });
+    lines.push([r.at?stamp(r.at):'', r.name, ch?ch.title:r.chapter, r.level, L?plain(L.name):'', r.stars, r.mistakes, Object.entries(r.slips).map(([k,v])=>`${k}:${v}`).join(';'), Object.keys(r.slips).map(k=>labels[k]||k).join('; ')].map(q).join(',')); });
   const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`${APP}-${CLS.code}-${new Date().toISOString().slice(0,10)}.csv`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
@@ -334,4 +350,267 @@ function renderFinishProfile(){
   $('f-fp').onsubmit=async e=>{ e.preventDefault();
     try { await createProfile(USER, $('fp-name').value.trim(), $('fp-inst').value.trim(), $('fp-inv').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'')); }
     catch(err){ $('fpmsg').textContent = err.code==='invite' ? err.message : 'Could not save: '+(err.message||err.code); if (err.code==='invite') setTimeout(renderHome, 2500); } };
+}
+
+// ===================== Instructor course builder =====================
+let MYCOURSES = [], myCoursesReady = null;
+function courseOptions(selected){
+  const builtin = Object.values(window.COURSES||{}).filter(c=>BUILTIN.has(c.id));
+  const mine = MYCOURSES.filter(c=>(window.COURSES||{})[c.id]);
+  const opt = c => `<option value="${esc(c.id)}" ${c.id===selected?'selected':''}>${esc(c.title)}</option>`;
+  return (mine.length?`<optgroup label="Your courses">${mine.map(opt).join('')}</optgroup>`:'') + `<optgroup label="${esc(APP)} courses">${builtin.map(opt).join('')}</optgroup>`;
+}
+function registerMine(id, d){
+  try { const C = CustomCourses.register(id, d); computeLabels(C); return C; } catch(e){ return null; }
+}
+function loadMyCourses(){
+  myCoursesReady = db.collection('customCourses').where('ownerUid','==',USER.uid).get().then(snap=>{
+    MYCOURSES = snap.docs.map(d=>{ const x=d.data(); registerMine(d.id, x); return {id:d.id, title:x.title||'Untitled course', data:x,
+      levels:(x.levels||[]).length, chapters:(x.chapters||[]).length, updated:x.updatedAt&&x.updatedAt.toDate?x.updatedAt.toDate():null}; })
+      .sort((a,b)=>(b.updated||0)-(a.updated||0));
+    const el=$('mycourses'); if(el){
+      el.innerHTML = MYCOURSES.length ? MYCOURSES.map(c=>`<button class="classcard" data-course="${esc(c.id)}" type="button"><span class="eyebrow">Your course</span><h3>${esc(c.title)}</h3>
+        <span class="row" style="justify-content:space-between"><span class="note">${c.chapters} chapters · ${c.levels} levels</span><span class="note">${c.updated?'Saved '+fmtDate(c.updated):''}</span></span></button>`).join('')
+        : `<p class="note">No courses yet.${access().ok?' Tap Build a course to start one.':''}</p>`;
+      el.querySelectorAll('[data-course]').forEach(b=>b.onclick=()=>openBuilder(MYCOURSES.find(c=>c.id===b.dataset.course)));
+    }
+    const sel=$('c-course'); if(sel){ const v=sel.value; sel.innerHTML=courseOptions(v); }
+  }).catch(err=>{ const el=$('mycourses'); if(el) el.innerHTML=`<p class="note">Could not load your courses: ${esc(err.message||err.code)}</p>`; });
+  return myCoursesReady;
+}
+// A class might use a course from another instructor's account (rare) or one not loaded yet
+async function ensureCourse(id){
+  if ((window.COURSES||{})[id]) return true;
+  if (myCoursesReady) await myCoursesReady.catch(()=>{});
+  if ((window.COURSES||{})[id]) return true;
+  try { const d = await db.collection('customCourses').doc(id).get(); if (d.exists){ registerMine(id, d.data()); return true; } } catch(e){}
+  return false;
+}
+
+// ---- Builder state ----
+let DRAFT=null, DRAFT_ID=null, DIRTY=false, BVIEW=null;   // BVIEW: null = outline, or a level id being edited
+const rid = (n=8) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x=>'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%56]).join('');
+window.addEventListener('beforeunload', e=>{ if (DIRTY){ e.preventDefault(); e.returnValue=''; } });
+function leaveBuilder(){ DRAFT=null; DRAFT_ID=null; DIRTY=false; BVIEW=null; }
+const blankStep = type => type==='num' ? {id:rid(6), type:'num', title:'', prompt:'', eq:'', answer:'', unit:'', tol:'2', hint:'', traps:[]}
+  : type==='multi' ? {id:rid(6), type:'multi', title:'', prompt:'', hint:'', okMsg:'', options:[{t:'',ok:true},{t:'',ok:false},{t:'',ok:false}]}
+  : {id:rid(6), type:'choice', title:'', prompt:'', options:[{t:'',ok:true,msg:''},{t:'',ok:false,msg:''},{t:'',ok:false,msg:''}]};
+function newLevel(ch){ const L={id:DRAFT.nextLevel++, ch, name:'', tag:'', brief:'', facts:[], debrief:'', steps:[blankStep('num')]}; DRAFT.levels.push(L); return L; }
+function newChapter(){ const ch={id:'ch'+(DRAFT.nextId++), title:'', lo:''}; DRAFT.chapters.push(ch); return ch; }
+
+function openBuilder(c){
+  if (!c && !access().ok){ return; }
+  DRAFT_ID = c ? c.id : null;
+  DRAFT = c ? JSON.parse(JSON.stringify(Object.assign({}, c.data, {createdAt:null, updatedAt:null})))
+    : {title:'', field:'', blurb:'', chapters:[], levels:[], nextLevel:1, nextId:1};
+  delete DRAFT.createdAt; delete DRAFT.updatedAt;
+  DRAFT.nextLevel = Math.max(DRAFT.nextLevel||1, ...DRAFT.levels.map(l=>(l.id|0)+1));
+  DRAFT.nextId = DRAFT.nextId||1;
+  if (!DRAFT.chapters.length){ const ch=newChapter(); newLevel(ch.id); }
+  DIRTY=!c; BVIEW=null; renderBuilder();
+}
+
+// Generic two-way binding: data-b="levels.2.steps.0.prompt"
+function getPath(path){ return path.split('.').reduce((o,k)=>o==null?o:o[k], DRAFT); }
+function setPath(path, v){ const ks=path.split('.'); const last=ks.pop(); const o=ks.reduce((o,k)=>o[k], DRAFT); o[last]=v; }
+function markDirty(){ DIRTY=true; const st=$('bsave-state'); if(st){ st.textContent='Unsaved changes'; st.className='pill warn'; } }
+function wireBinds(root){
+  root.querySelectorAll('[data-b]').forEach(el=>{
+    el.addEventListener('input', ()=>{ setPath(el.dataset.b, el.type==='checkbox'?el.checked:el.value); markDirty(); });
+    if (el.tagName==='SELECT') el.addEventListener('change', ()=>{ setPath(el.dataset.b, el.value); markDirty(); });
+  });
+}
+const fld = (label, path, opts={}) => {
+  const v = getPath(path); const val = v==null?'':v;
+  return `<label class="field ${opts.cls||''}" ${opts.style?`style="${opts.style}"`:''}><span>${label}</span>${opts.area
+    ? `<textarea data-b="${path}" rows="${opts.rows||3}" maxlength="${opts.max||4000}" placeholder="${esc(opts.ph||'')}">${esc(val)}</textarea>`
+    : `<input data-b="${path}" value="${esc(val)}" maxlength="${opts.max||200}" placeholder="${esc(opts.ph||'')}" ${opts.mode?`inputmode="${opts.mode}"`:''}>`}</label>`;
+};
+function builderTop(){
+  return `<div class="row" style="justify-content:space-between;align-items:center">
+    <button class="btn ghost" id="bback" type="button">${BVIEW===null?'← Home':'← Course outline'}</button>
+    <div class="row" style="align-items:center"><span class="pill ${DIRTY?'warn':''}" id="bsave-state">${DIRTY?'Unsaved changes':(DRAFT_ID?'Saved':'')}</span>
+      ${DRAFT_ID?`<a class="btn ghost" id="bpreview" href="${esc(appUrl()+'?course='+encodeURIComponent(DRAFT_ID))}" target="_blank" rel="noopener">Try it as a student</a>`:''}
+      <button class="btn" id="bsave" type="button">Save course</button></div></div>
+  <div id="bmsg"></div>`;
+}
+function wireTop(){
+  $('bback').onclick=()=>{ if (BVIEW!==null){ BVIEW=null; renderBuilder(); return; }
+    if (DIRTY && !confirmLeave()) return; leaveBuilder(); renderHome(); };
+  $('bsave').onclick=saveCourse;
+  const pv=$('bpreview'); if(pv) pv.onclick=e=>{ if(DIRTY){ e.preventDefault(); showBmsg('mid','Save your changes first, so the preview shows them.'); } };
+}
+function confirmLeave(){ const m=$('bmsg'); if (m && m.dataset.leave==='1') return true;
+  showBmsg('mid','You have unsaved changes. Save the course, or tap Home again to leave without saving.'); $('bmsg').dataset.leave='1'; return false; }
+function showBmsg(cls, html){ const m=$('bmsg'); if(m){ m.innerHTML=`<p class="fb ${cls}">${html}</p>`; m.dataset.leave=''; m.scrollIntoView({block:'nearest'}); } }
+
+function renderBuilder(){
+  if (unsub){ unsub(); unsub=null; } stopAdmin();
+  if (BVIEW!==null) return renderLevelEditor(BVIEW);
+  main.innerHTML = builderTop() + `
+  <section class="card">
+    <h4>Course builder</h4>
+    <div class="opts">
+      ${fld('Course title','title',{max:120, ph:'e.g. Hydraulics for Civil Engineers'})}
+      ${fld('Subject area (shown above the title)','field',{max:60, ph:'e.g. Water resources'})}
+      ${fld('Short description for students','blurb',{area:true, rows:2, max:400, ph:'One or two sentences about what students will do.'})}
+    </div>
+  </section>
+  ${DRAFT.chapters.map((ch,ci)=>{ const ls=DRAFT.levels.filter(l=>l.ch===ch.id); return `
+  <section class="card bchapter">
+    <div class="row" style="justify-content:space-between;align-items:center"><h4>Chapter ${ci+1}</h4>
+      <div class="row"><button class="linkbtn" data-chup="${ci}" type="button" ${ci===0?'disabled':''}>Move up</button><button class="linkbtn" data-chdown="${ci}" type="button" ${ci===DRAFT.chapters.length-1?'disabled':''}>Move down</button><button class="linkbtn danger-link" data-chdel="${ci}" type="button">Delete chapter</button></div></div>
+    <div class="row">${fld('Chapter title',`chapters.${ci}.title`,{max:80, style:'flex:1;min-width:14rem', ph:'e.g. Pipe flow'})}${fld('What students learn',`chapters.${ci}.lo`,{max:160, style:'flex:2;min-width:14rem', ph:'e.g. Head loss, Moody chart and pipes in series'})}</div>
+    <ol class="blevels">${ls.map((L,li)=>`<li><div><b>${esc(L.name||'Untitled level')}</b> <span class="note">${L.steps.length} question${L.steps.length===1?'':'s'}</span></div>
+      <div class="row"><button class="btn ghost" data-ledit="${L.id}" type="button">Edit</button><button class="linkbtn" data-lup="${L.id}" type="button" ${li===0?'disabled':''}>Up</button><button class="linkbtn" data-ldown="${L.id}" type="button" ${li===ls.length-1?'disabled':''}>Down</button><button class="linkbtn danger-link" data-ldel="${L.id}" type="button">Delete</button></div></li>`).join('')}</ol>
+    <div class="row"><button class="btn ghost" data-ladd="${ch.id}" type="button">+ Add level</button></div>
+  </section>`; }).join('')}
+  <div class="row"><button class="btn ghost" id="chadd" type="button">+ Add chapter</button></div>
+  ${DRAFT_ID?`<section class="card"><h4>Delete this course</h4><p class="note">Classes that use it will stop working for students. Their results stay in the class.</p>
+    <div class="row"><button class="linkbtn danger-link" id="cdel" type="button">Delete course…</button></div>
+    <div id="cdelconfirm" hidden class="fb bad"><p style="margin:0 0 8px">Delete <b>${esc(DRAFT.title||'this course')}</b> permanently? This can’t be undone.</p>
+    <div class="row"><button class="btn danger" id="cdelyes" type="button">Delete permanently</button><button class="btn ghost" id="cdelno" type="button">Cancel</button></div></div></section>`:''}`;
+  wireTop(); wireBinds(main);
+  const re = () => { markDirty(); renderBuilder(); };
+  const move = (arr, i, j) => { const [x]=arr.splice(i,1); arr.splice(j,0,x); };
+  main.querySelectorAll('[data-chup]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.chup; move(DRAFT.chapters,i,i-1); re(); });
+  main.querySelectorAll('[data-chdown]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.chdown; move(DRAFT.chapters,i,i+1); re(); });
+  main.querySelectorAll('[data-chdel]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.chdel; const ch=DRAFT.chapters[i]; const n=DRAFT.levels.filter(l=>l.ch===ch.id).length;
+    if (n && b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent=`Tap again to delete it and its ${n} level${n===1?'':'s'}`; return; }
+    DRAFT.chapters.splice(i,1); DRAFT.levels=DRAFT.levels.filter(l=>l.ch!==ch.id); re(); });
+  main.querySelectorAll('[data-ladd]').forEach(b=>b.onclick=()=>{ const L=newLevel(b.dataset.ladd); markDirty(); BVIEW=L.id; renderBuilder(); });
+  main.querySelectorAll('[data-ledit]').forEach(b=>b.onclick=()=>{ BVIEW=+b.dataset.ledit; renderBuilder(); });
+  const lmove = (id, dir) => { const L=DRAFT.levels.find(l=>l.id===id); const sib=DRAFT.levels.filter(l=>l.ch===L.ch); const k=sib.indexOf(L); const other=sib[k+dir]; if(!other) return;
+    const a=DRAFT.levels.indexOf(L), c=DRAFT.levels.indexOf(other); DRAFT.levels[a]=other; DRAFT.levels[c]=L; re(); };
+  main.querySelectorAll('[data-lup]').forEach(b=>b.onclick=()=>lmove(+b.dataset.lup,-1));
+  main.querySelectorAll('[data-ldown]').forEach(b=>b.onclick=()=>lmove(+b.dataset.ldown,1));
+  main.querySelectorAll('[data-ldel]').forEach(b=>b.onclick=()=>{ if (b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; }
+    DRAFT.levels=DRAFT.levels.filter(l=>l.id!==+b.dataset.ldel); re(); });
+  $('chadd').onclick=()=>{ const ch=newChapter(); newLevel(ch.id); re(); };
+  const cd=$('cdel'); if(cd){ cd.onclick=()=>{ $('cdelconfirm').hidden=false; }; $('cdelno').onclick=()=>{ $('cdelconfirm').hidden=true; };
+    $('cdelyes').onclick=async()=>{ try { await db.collection('customCourses').doc(DRAFT_ID).delete(); delete window.COURSES[DRAFT_ID]; leaveBuilder(); renderHome(); }
+      catch(e){ showBmsg('bad','Could not delete the course: '+esc(e.message||e.code)); } }; }
+}
+
+function renderLevelEditor(id){
+  const li = DRAFT.levels.findIndex(l=>l.id===id); if (li<0){ BVIEW=null; return renderBuilder(); }
+  const L = DRAFT.levels[li]; const P = `levels.${li}`;
+  const ch = DRAFT.chapters.find(c=>c.id===L.ch);
+  const stepHtml = (s, si) => { const S=`${P}.steps.${si}`; const head = `<div class="row" style="justify-content:space-between;align-items:center"><h4>Question ${si+1} · ${s.type==='num'?'Calculation':s.type==='multi'?'Select all that apply':'Multiple choice'}</h4>
+      <div class="row"><button class="linkbtn" data-sup="${si}" type="button" ${si===0?'disabled':''}>Up</button><button class="linkbtn" data-sdown="${si}" type="button" ${si===L.steps.length-1?'disabled':''}>Down</button><button class="linkbtn danger-link" data-sdel="${si}" type="button">Delete</button></div></div>
+      ${fld('Short title (shown on the worksheet)',`${S}.title`,{max:60, ph:s.type==='num'?'e.g. Head loss':'e.g. Pick the pump'})}
+      ${fld('Question',`${S}.prompt`,{area:true, rows:2, max:1000})}`;
+    if (s.type==='num') return `<div class="bstep">${head}
+      <div class="row">${fld('Correct answer',`${S}.answer`,{mode:'decimal', max:30, style:'flex:1;min-width:8rem', ph:'e.g. 12.5'})}${fld('Unit',`${S}.unit`,{max:20, style:'flex:1;min-width:6rem', ph:'e.g. m'})}${fld('Tolerance (± %)',`${S}.tol`,{mode:'decimal', max:8, style:'flex:1;min-width:6rem', ph:'2'})}</div>
+      ${fld('Formula to show (optional)',`${S}.eq`,{max:200, ph:'e.g. hf = f (L/D) V²/2g'})}
+      ${fld('Hint',`${S}.hint`,{area:true, rows:2, max:500, ph:'Shown when the student taps Hint.'})}
+      <div class="field"><span>Common wrong answers (optional): when a student enters one, they get your message</span>
+        ${(s.traps||[]).map((t,ti)=>`<div class="row btrap">${fld('Wrong answer',`${S}.traps.${ti}.v`,{mode:'decimal', max:30, style:'flex:1;min-width:7rem'})}${fld('What to tell them',`${S}.traps.${ti}.msg`,{max:300, style:'flex:3;min-width:14rem', ph:'e.g. You used the diameter instead of the radius.'})}<button class="linkbtn danger-link" data-tdel="${si}.${ti}" type="button">Remove</button></div>`).join('')}
+        <div><button class="btn ghost" data-tadd="${si}" type="button">+ Add a wrong answer</button></div></div></div>`;
+    return `<div class="bstep">${head}
+      <div class="field"><span>Options: ${s.type==='multi'?'tick every correct one':'pick the correct one'}</span>
+      ${s.options.map((o,oi)=>`<div class="row bopt"><label class="bok">${s.type==='multi'
+        ? `<input type="checkbox" data-b="${S}.options.${oi}.ok" ${o.ok?'checked':''}>`
+        : `<input type="radio" name="ok-${s.id}" data-ok="${si}.${oi}" ${o.ok?'checked':''}>`} correct</label>
+        ${fld('Option '+(oi+1),`${S}.options.${oi}.t`,{max:300, style:'flex:2;min-width:12rem'})}
+        ${s.type==='choice'?fld(o.ok?'Message when picked':'Why it’s wrong',`${S}.options.${oi}.msg`,{max:400, style:'flex:2;min-width:12rem'}):''}
+        <button class="linkbtn danger-link" data-odel="${si}.${oi}" type="button" ${s.options.length<=2?'disabled':''}>Remove</button></div>`).join('')}
+      <div><button class="btn ghost" data-oadd="${si}" type="button" ${s.options.length>=8?'disabled':''}>+ Add option</button></div></div>
+      ${s.type==='multi'?fld('Message when they get it right',`${S}.okMsg`,{area:true, rows:2, max:500})+fld('Hint (optional)',`${S}.hint`,{max:500}):''}</div>`;
+  };
+  main.innerHTML = builderTop() + `
+  <section class="card">
+    <span class="eyebrow">${esc(DRAFT.title||'Untitled course')} · ${esc(ch?ch.title||'Untitled chapter':'')}</span>
+    <h4>Level</h4>
+    <div class="opts">
+      <div class="row">${fld('Level name',`${P}.name`,{max:80, style:'flex:2;min-width:14rem', ph:'e.g. Sizing the main pipe'})}${fld('Label (optional)',`${P}.tag`,{max:24, style:'flex:1;min-width:8rem', ph:'e.g. Warm-up'})}</div>
+      ${fld('The story or problem (students read this first)',`${P}.brief`,{area:true, rows:4, max:2000, ph:'Set the scene: who needs what, and the data they have.'})}
+      <div class="field"><span>Key numbers shown beside the story (optional)</span>
+        ${(L.facts||[]).map((f,fi)=>`<div class="row">${fld('Value',`${P}.facts.${fi}.v`,{max:30, style:'flex:1;min-width:7rem', ph:'e.g. 0.3 m'})}${fld('What it is',`${P}.facts.${fi}.l`,{max:60, style:'flex:2;min-width:10rem', ph:'e.g. pipe diameter'})}<button class="linkbtn danger-link" data-fdel="${fi}" type="button">Remove</button></div>`).join('')}
+        <div><button class="btn ghost" id="fadd" type="button" ${(L.facts||[]).length>=8?'disabled':''}>+ Add a number</button></div></div>
+    </div>
+  </section>
+  ${L.steps.map(stepHtml).map(h=>`<section class="card">${h}</section>`).join('')}
+  <section class="card"><h4>Add a question</h4><div class="row">
+    <button class="btn ghost" data-sadd="num" type="button">+ Calculation</button><button class="btn ghost" data-sadd="choice" type="button">+ Multiple choice</button><button class="btn ghost" data-sadd="multi" type="button">+ Select all that apply</button></div></section>
+  <section class="card">${fld('Wrap-up shown when the level is finished (optional)',`${P}.debrief`,{area:true, rows:3, max:1500, ph:'The key idea to take away.'})}</section>
+  <div class="row"><button class="btn" id="ldone" type="button">Done with this level</button></div>`;
+  wireTop(); wireBinds(main);
+  const re = () => { markDirty(); renderLevelEditor(id); };
+  const move = (arr, i, j) => { const [x]=arr.splice(i,1); arr.splice(j,0,x); };
+  $('ldone').onclick=()=>{ BVIEW=null; renderBuilder(); window.scrollTo({top:0}); };
+  $('fadd').onclick=()=>{ (L.facts=L.facts||[]).push({v:'',l:''}); re(); };
+  main.querySelectorAll('[data-fdel]').forEach(b=>b.onclick=()=>{ L.facts.splice(+b.dataset.fdel,1); re(); });
+  main.querySelectorAll('[data-sadd]').forEach(b=>b.onclick=()=>{ L.steps.push(blankStep(b.dataset.sadd)); re(); });
+  main.querySelectorAll('[data-sup]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.sup; move(L.steps,i,i-1); re(); });
+  main.querySelectorAll('[data-sdown]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.sdown; move(L.steps,i,i+1); re(); });
+  main.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{ if (b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } L.steps.splice(+b.dataset.sdel,1); re(); });
+  main.querySelectorAll('[data-tadd]').forEach(b=>b.onclick=()=>{ const s=L.steps[+b.dataset.tadd]; (s.traps=s.traps||[]).push({v:'',msg:''}); re(); });
+  main.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{ const [si,ti]=b.dataset.tdel.split('.').map(Number); L.steps[si].traps.splice(ti,1); re(); });
+  main.querySelectorAll('[data-oadd]').forEach(b=>b.onclick=()=>{ const s=L.steps[+b.dataset.oadd]; s.options.push(s.type==='choice'?{t:'',ok:false,msg:''}:{t:'',ok:false}); re(); });
+  main.querySelectorAll('[data-odel]').forEach(b=>b.onclick=()=>{ const [si,oi]=b.dataset.odel.split('.').map(Number); L.steps[si].options.splice(oi,1); re(); });
+  main.querySelectorAll('[data-ok]').forEach(r=>r.onchange=()=>{ const [si,oi]=r.dataset.ok.split('.').map(Number); L.steps[si].options.forEach((o,k)=>o.ok=k===oi); re(); });
+}
+
+async function saveCourse(){
+  const btn=$('bsave'); const probs = CustomCourses.validate(DRAFT);
+  const size = JSON.stringify(DRAFT).length;
+  if (size > 900000){ showBmsg('bad','This course is too large to save in one piece. Split it into two courses.'); return; }
+  btn.disabled=true; btn.textContent='Saving…';
+  const data = Object.assign({}, DRAFT, {ownerUid:USER.uid, v:1,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()});
+  data.title = String(data.title||'').trim() || 'Untitled course';
+  const isNew = !DRAFT_ID;
+  if (isNew) data.createdAt = firebase.firestore.FieldValue.serverTimestamp(); else delete data.createdAt;
+  const id = DRAFT_ID || ('c-'+rid(12));
+  try {
+    if (isNew) await db.collection('customCourses').doc(id).set(data);
+    else await db.collection('customCourses').doc(id).set(data, {merge:true});
+    DRAFT_ID=id; DIRTY=false; DRAFT.title=data.title;
+    registerMine(id, data);
+    const st=$('bsave-state'); if(st){ st.textContent='Saved'; st.className='pill'; }
+    renderBuilder();
+    if (probs.length) showBmsg('mid', `Saved. Before students use it, fix ${probs.length===1?'this':'these'}:<ul>${probs.slice(0,12).map(p=>`<li>${esc(p)}</li>`).join('')}</ul>${probs.length>12?`<p>…and ${probs.length-12} more.</p>`:''}Levels with problems may not play correctly.`);
+    else showBmsg('ok', `Saved. ${isNew?'You can now create a class with this course from Home, or ':''}Tap <b>Try it as a student</b> to play it.`);
+    loadMyCourses();
+  } catch(e){
+    btn.disabled=false; btn.textContent='Save course';
+    showBmsg('bad', e.code==='permission-denied' ? (access().ok ? 'Could not save: permission denied. Try signing out and in again.' : 'You need an active plan to create courses.') : 'Could not save: '+esc(e.message||e.code));
+  }
+}
+
+// ===================== Admin: student feedback inbox =====================
+let FEEDBACK=[];
+function renderFeedbackInbox(){
+  if (unsub){ unsub(); unsub=null; } stopAdmin();
+  main.innerHTML = `
+  <div class="row"><button class="btn ghost" id="back" type="button">← Home</button></div>
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:center"><h4>Student feedback</h4>
+      <div class="row" style="align-items:flex-end"><label class="field"><span>Course</span><select id="fb-filter"><option value="">All courses</option></select></label>
+      <button class="btn ghost" id="fb-csv" type="button">Download (.csv)</button></div></div>
+    <p class="note" id="fb-status">Loading…</p>
+    <div id="fb-list"></div>
+  </section>`;
+  $('back').onclick=renderHome;
+  const draw = () => {
+    const f=$('fb-filter').value; const rows=FEEDBACK.filter(r=>!f||r.course===f);
+    const rated=rows.filter(r=>r.rating); const avg=rated.length?(rated.reduce((a,r)=>a+r.rating,0)/rated.length).toFixed(1):null;
+    $('fb-status').textContent = FEEDBACK.length ? `${rows.length} note${rows.length===1?'':'s'}${avg?` · average rating ${avg} of 5 from ${rated.length}`:''}. Newest first; updates live.` : 'No feedback yet. Students send it from the Send feedback link in the app.';
+    $('fb-list').innerHTML = rows.map(r=>`<div class="fbitem"><div class="row" style="justify-content:space-between"><span class="eyebrow">${esc(r.courseTitle||r.course)}${r.levelName?' · '+esc(r.levelName):''}</span><span class="note">${r.at?r.at.toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):''}</span></div>
+      ${r.rating?`<div>${starStr(r.rating,5)}</div>`:''}<p style="white-space:pre-wrap;margin:6px 0">${esc(r.message)}</p>
+      <span class="note">${esc(r.name||'Anonymous')}${r.classCode?` · ${esc(r.className||'')} (${esc(r.classCode)})`:' · practice mode'} · ${esc(r.platform||'')}${r.email?` · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>`:''}</span></div>`).join('');
+  };
+  $('fb-filter').onchange=draw;
+  $('fb-csv').onclick=()=>{ const f=$('fb-filter').value; const q=v=>`"${String(v==null?'':v).replace(/"/g,'""')}"`;
+    const lines=[['Time','Course','Course ID','Level','Rating','Feedback','Student','Class','Class code','Email','Platform'].map(q).join(',')];
+    FEEDBACK.filter(r=>!f||r.course===f).forEach(r=>lines.push([r.at?r.at.toISOString():'', r.courseTitle, r.course, r.levelName, r.rating||'', r.message, r.name, r.className, r.classCode, r.email, r.platform].map(q).join(',')));
+    const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+    a.download=`${APP}-feedback-${new Date().toISOString().slice(0,10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); };
+  unsubAdmin = db.collection('feedback').onSnapshot(snap=>{
+    FEEDBACK = snap.docs.map(d=>{ const x=d.data(); return {...x, at:x.at&&x.at.toDate?x.at.toDate():null}; }).sort((a,b)=>(b.at||0)-(a.at||0));
+    const sel=$('fb-filter'); if(!sel) return; const v=sel.value; const courses={}; FEEDBACK.forEach(r=>courses[r.course]=r.courseTitle||r.course);
+    sel.innerHTML='<option value="">All courses</option>'+Object.entries(courses).sort((a,b)=>a[1].localeCompare(b[1])).map(([id,t])=>`<option value="${esc(id)}" ${id===v?'selected':''}>${esc(t)}</option>`).join('');
+    draw();
+  }, err=>{ const el=$('fb-status'); if(el) el.textContent='Could not load feedback: '+(err.message||err.code); });
 }
