@@ -12,8 +12,9 @@ const CONFIG = {
   // Every instructor can create classes and build courses free until the end of this day (launch offer).
   // Keep it in step with the date in firestore.rules (instructorActive).
   freeUntil: '2027-06-30',
-  // Student feedback is saved for the admin in the portal and also emailed here.
-  feedbackEmail: 'info@convironment.com',
+  // Student feedback is saved for the admin in the portal (Student feedback). A copy is also sent to this
+  // Google Apps Script web app, which emails it to info@convironment.com and adds it to a sheet.
+  feedbackHook: '',
   // Your Firebase project (same project as Condenser Lab; separate collections).
   firebase: {
     apiKey: 'AIzaSyBebhBHI7sBnk2w_EKW2UOzz1cCEmxGYd8',

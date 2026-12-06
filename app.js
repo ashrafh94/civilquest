@@ -614,20 +614,22 @@ function renderFeedback(ctx){
   };
 }
 
+// Saved in Firestore (the portal's Student feedback inbox). A copy is also emailed through the
+// Google Apps Script web app in CONFIG.feedbackHook, which mails it to the team and logs it in a sheet.
 async function sendFeedback(rec){
-  const tasks = [];
-  if (fbConfigured()) tasks.push((async()=>{ const ok = await initFirebase(); if(!ok) throw new Error('offline');
-    await FB.db.collection('feedback').add({...rec, uid:FB.uid, v:1, at: firebase.firestore.FieldValue.serverTimestamp()}); })());
-  const to = typeof CONFIG!=='undefined' && CONFIG.feedbackEmail;
-  if (to) tasks.push((async()=>{
-    const res = await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(to), {method:'POST', headers:{'Content-Type':'application/json', 'Accept':'application/json'},
-      body: JSON.stringify({_subject:`${APP} feedback: ${rec.courseTitle}${rec.rating?` (${rec.rating}★)`:''}`, _template:'table', _captcha:'false', ...(rec.email?{_replyto:rec.email}:{}),
-        Course:rec.courseTitle, 'Course ID':rec.course, Level:rec.levelName||'', Rating:rec.rating?rec.rating+' of 5':'not given', Feedback:rec.message,
-        Student:rec.name||'', Class:rec.classCode?`${rec.className} (${rec.classCode})`:'practice mode', 'Reply email':rec.email||'not given', App:rec.platform})});
-    if (!res.ok) throw new Error('email '+res.status); })());
-  if (!tasks.length) return false;
-  const out = await Promise.allSettled(tasks);
-  return out.some(r=>r.status==='fulfilled');
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  const hook = typeof CONFIG!=='undefined' && CONFIG.feedbackHook;
+  const email = hook ? withTimeout(fetch(hook, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify({app:APP, ...rec})}), 15000) : Promise.reject(new Error('no hook'));
+  email.catch(()=>{});
+  if (fbConfigured()){
+    try {
+      const ok = await withTimeout(initFirebase(), 12000); if (!ok) throw new Error('offline');
+      await withTimeout(FB.db.collection('feedback').add({...rec, uid:FB.uid, v:1, at: firebase.firestore.FieldValue.serverTimestamp()}), 12000);
+      return true;
+    } catch(e){}
+  }
+  try { await email; return true; } catch(e){ return false; }
 }
 
 // ---- Install as an app ----
