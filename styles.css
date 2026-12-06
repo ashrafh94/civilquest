@@ -204,3 +204,10 @@ button.course:hover{border-color:var(--cold)}
 .footer{text-align:center;margin-top:8px}
 .footer a{color:var(--muted)}
 .danger{border-color:var(--bad);color:var(--bad);background:transparent}
+
+/* Convironment credit in the footer */
+.cvby{display:inline-flex;align-items:center;gap:6px;font-weight:600;margin-bottom:4px}
+.cvmark{width:18px;height:19px;flex:none}
+.cvmark circle:nth-child(1){fill:#e4572e}.cvmark circle:nth-child(2){fill:#0c2e45}.cvmark circle:nth-child(3){fill:#123f5e}.cvmark circle:nth-child(4){fill:#185077}.cvmark circle:nth-child(5){fill:#1f6190}.cvmark circle:nth-child(6){fill:#2672aa}.cvmark circle:nth-child(7){fill:#2b7cc4}.cvmark circle:nth-child(8){fill:#4590d3}.cvmark circle:nth-child(9){fill:#5aa3df}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .cvmark circle:nth-child(1){fill:#e4572e}:root:not([data-theme="light"]) .cvmark circle:nth-child(2){fill:#ffffff}:root:not([data-theme="light"]) .cvmark circle:nth-child(3){fill:#e6f1fa}:root:not([data-theme="light"]) .cvmark circle:nth-child(4){fill:#cfe4f5}:root:not([data-theme="light"]) .cvmark circle:nth-child(5){fill:#b6d6ef}:root:not([data-theme="light"]) .cvmark circle:nth-child(6){fill:#9ec8ea}:root:not([data-theme="light"]) .cvmark circle:nth-child(7){fill:#86bae4}:root:not([data-theme="light"]) .cvmark circle:nth-child(8){fill:#6eaddf}:root:not([data-theme="light"]) .cvmark circle:nth-child(9){fill:#5aa3df}}
+:root[data-theme="dark"] .cvmark circle:nth-child(1){fill:#e4572e}:root[data-theme="dark"] .cvmark circle:nth-child(2){fill:#ffffff}:root[data-theme="dark"] .cvmark circle:nth-child(3){fill:#e6f1fa}:root[data-theme="dark"] .cvmark circle:nth-child(4){fill:#cfe4f5}:root[data-theme="dark"] .cvmark circle:nth-child(5){fill:#b6d6ef}:root[data-theme="dark"] .cvmark circle:nth-child(6){fill:#9ec8ea}:root[data-theme="dark"] .cvmark circle:nth-child(7){fill:#86bae4}:root[data-theme="dark"] .cvmark circle:nth-child(8){fill:#6eaddf}:root[data-theme="dark"] .cvmark circle:nth-child(9){fill:#5aa3df}
