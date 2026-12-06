@@ -14,7 +14,7 @@ const CONFIG = {
   freeUntil: '2027-06-30',
   // Student feedback is saved for the admin in the portal (Student feedback). A copy is also sent to this
   // Google Apps Script web app, which emails it to info@convironment.com and adds it to a sheet.
-  feedbackHook: '',
+  feedbackHook: 'https://script.google.com/macros/s/AKfycbzC0X0O07hN2Yl5qWPoXtWGLWKl1AR0AzDtm6p_dgey1Ze191h-6TyguYQMU7qvZj-bqg/exec',
   // Your Firebase project (same project as Condenser Lab; separate collections).
   firebase: {
     apiKey: 'AIzaSyBebhBHI7sBnk2w_EKW2UOzz1cCEmxGYd8',
