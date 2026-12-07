@@ -615,6 +615,413 @@ const ART = {
     <text x="210" y="46" class="svgtext">4% → 8%</text><text x="210" y="64" class="svgmuted">half the volume</text></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+{
+// ---- Extra levels (19–36): three more per chapter ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const ST = {ff:3000, dur:2, md:8000, eq:0.25, em:0.25};                  // L/min, h, m³/d, -, -
+const ST_f = ST.ff * 60 * ST.dur / 1000, ST_e = ST.eq * ST.md, ST_t = (ST_f + ST_e) * (1 + ST.em);
+const PJ = {P1:40000, P2:52000, n:10, out:20};
+const PJ_r = (PJ.P2 / PJ.P1) ** (1 / PJ.n) - 1, PJ_P = PJ.P2 * (1 + PJ_r) ** PJ.out;
+const IB = {cat:[[80, 20.04], [24, 12.15], [46, 23.0]], an:[[244, 61.0], [96, 48.0], [71, 35.5]]};
+const IB_c = IB.cat.reduce((s, [m, e]) => s + m / e, 0), IB_a = IB.an.reduce((s, [m, e]) => s + m / e, 0);
+const IB_err = (IB_a - IB_c) / (IB_a + IB_c) * 100;
+const FE = {dose:30, Q:20000, MW1:162.2, MW2:106.87};
+const FE_kg = FE.dose * FE.Q / 1000, FE_sl = FE_kg * FE.MW2 / FE.MW1;
+const PD = {CD:1.8, A:2, v:0.6, k:0.75, V:500, mu:1.0e-3};
+const PD_vr = PD.k * PD.v, PD_P = PD.CD * PD.A * 1000 * PD_vr ** 3 / 2, PD_G = Math.sqrt(PD_P / (PD.mu * PD.V));
+const DS = {vo:1.5, vs:1.0, Q:500};
+const BX = {L:0.6, n:0.42, ne:0.55};
+const BX_Le = BX.L * (1 - BX.n) / (1 - BX.ne);
+const CW = {k:0.5, C:1, logs:3};
+const CW_t = Math.log(10 ** CW.logs) / (CW.k * CW.C);
+const HY = {pct:12.5, rho:1.2, dose:2, Q:15000};
+const HY_gL = HY.pct / 100 * HY.rho * 1000, HY_kg = HY.dose * HY.Q / 1000, HY_L = HY_kg * 1000 / HY_gL;
+const HO = {pKa:7.5};
+const HO_f = pH => 1 / (1 + 10 ** (pH - HO.pKa));
+const PE = {Q:500, BOD:1200, g:60};
+const PE_kg = PE.Q * PE.BOD / 1000, PE_n = PE_kg * 1000 / PE.g;
+const II = {dry:8000, wet:14000, km:50};
+const RS = {X:3000, Xr:9000, Q:20000};
+const RS_R = RS.X / (RS.Xr - RS.X);
+const DG = {VS:2000, d:0.55, y:0.9, ch4:0.65};
+const DG_d = DG.VS * DG.d, DG_g = DG_d * DG.y, DG_m = DG_g * DG.ch4;
+const DW = {V:75, s1:0.04, s2:0.22};
+const DW_kg = DW.V * DW.s1 * 1000, DW_c = DW.V * DW.s1 / DW.s2;
+
+LEVELS.push(
+  // ===== Demand and quality =====
+  {id:19, ch:'dem', art:'tank', name:'Enough water for a fire', tag:'Design',
+   tagline:'Storage components',
+   brief:`Mariam is sizing a second hilltop tank. It must cover equalization (${ST.eq * 100}% of the ${fmt(ST.md)} m³/d maximum day), a fire flow of ${fmt(ST.ff)} L/min for ${ST.dur} hours, and an emergency reserve of ${ST.em * 100}% on top of both.`,
+   facts:[[`${fmt(ST.md)} m³/d`,'maximum day'],[`${fmt(ST.ff)} L/min × ${ST.dur} h`,'fire flow'],[`${ST.em * 100}%`,'emergency reserve']],
+   steps:[
+    {type:'num', key:'ww2_stF', title:'Fire storage', unit:'m³',
+     prompt:'What volume is needed for firefighting?', eq:'V = flow × duration', answer:ST_f, rel:0.01,
+     traps:[{id:'ww2_stFh', v:ST.ff * ST.dur / 1000, lab:'Forgot to convert hours to minutes', msg:'2 h = 120 min.'}],
+     hint:'3000 L/min × 120 min.'},
+    {type:'num', key:'ww2_stE', title:'Equalization storage', unit:'m³',
+     prompt:'What volume is needed for equalization?', eq:'V = 0.25 × Q<sub>md</sub>', answer:ST_e, rel:0.01,
+     traps:[{id:'ww2_stEf', v:ST.md, lab:'Stored a whole day for equalization', msg:'Equalization is a fraction of the day: 25%.'}],
+     hint:'0.25 × 8000.'},
+    {type:'num', key:'ww2_stT', title:'Total storage', unit:'m³',
+     prompt:'What total tank volume is needed?', eq:'V = (fire + eq) × 1.25', answer:ST_t, rel:0.01,
+     traps:[{id:'ww2_stTn', v:ST_f + ST_e, lab:'Left out the emergency reserve', msg:'Add 25% on top.'}],
+     hint:'(360 + 2000) × 1.25.'}],
+   debrief:`The tank needs ${fmt(ST_t)} m³. Equalization dominates, but fire storage must always be kept full.`},
+
+  {id:20, ch:'dem', art:'x_growth', name:'Twenty years of growth', tag:'Planning',
+   tagline:'Geometric projection',
+   brief:`Wadi Noor had ${fmt(PJ.P1)} people in one census and ${fmt(PJ.P2)} ten years later. Mariam needs a 20-year projection from the latest census.`,
+   facts:[[`${fmt(PJ.P1)} → ${fmt(PJ.P2)}`,'over 10 years'],[`${PJ.out} yr`,'projection']],
+   steps:[
+    {type:'num', key:'ww2_pjr', title:'Annual growth rate', unit:'%',
+     prompt:'What is the geometric (compound) annual growth rate?', eq:'r = (P₂/P₁)<sup>1/n</sup> − 1', answer:PJ_r * 100, rel:0.01,
+     traps:[{id:'ww2_pjlin', v:(PJ.P2 / PJ.P1 - 1) / PJ.n * 100, lab:'Used a simple average rate for geometric growth', msg:'Compound growth uses the nth root.'}],
+     hint:'1.3<sup>0.1</sup> − 1.'},
+    {type:'num', key:'ww2_pjP', title:'Population in 20 years', unit:'people',
+     prompt:'What population do you project in 20 years?', eq:'P = P₂ (1 + r)²⁰', answer:PJ_P, rel:0.01,
+     traps:[{id:'ww2_pjA', v:PJ.P2 + 2 * (PJ.P2 - PJ.P1), lab:'Used arithmetic growth when geometric was asked', msg:'Arithmetic adds 12 000 per decade; geometric compounds.'}],
+     hint:'52 000 × 1.3².'},
+    {type:'choice', key:'ww2_pjwhich', title:'Which model?',
+     prompt:'When is a geometric projection most appropriate?',
+     options:[{t:'For a young, fast-growing town with room to expand', r:'ok', msg:'Right. Mature cities often grow more slowly (arithmetic or logistic).'},
+      {t:'For any city, always', r:'bad', lab:'Applied geometric growth to every city', msg:'Geometric growth overestimates for mature cities.'},
+      {t:'Only for shrinking cities', r:'bad', lab:'Misapplied geometric projection', msg:'It is for rapid growth.'}]}],
+   debrief:`${fx(PJ_r * 100, 2)}% a year gives about ${fmt(PJ_P)} people in 20 years. Check projections against land and planning limits.`},
+
+  {id:21, ch:'dem', art:'lab', name:'Does the analysis balance?', tag:'Lab',
+   tagline:'Cation–anion balance',
+   brief:'The lab sends a full ion analysis of well water (mg/L): Ca²⁺ 80, Mg²⁺ 24, Na⁺ 46, HCO₃⁻ 244, SO₄²⁻ 96, Cl⁻ 71. Mariam wants to know if it is trustworthy.',
+   facts:[['Ca 80, Mg 24, Na 46','cations, mg/L'],['HCO₃ 244, SO₄ 96, Cl 71','anions, mg/L']],
+   steps:[
+    {type:'num', key:'ww2_ibC', title:'Sum of cations', unit:'meq/L',
+     prompt:'What is the sum of cations? (Equivalent weights: Ca 20.04, Mg 12.15, Na 23.0)', eq:'meq/L = (mg/L) / EW', answer:IB_c, rel:0.01,
+     traps:[{id:'ww2_ibCm', v:80 / 40.08 + 24 / 24.3 + 46 / 23, lab:'Used molar mass instead of equivalent weight for divalent ions', msg:'For Ca²⁺ and Mg²⁺, divide the molar mass by 2.'}],
+     hint:'80/20.04 + 24/12.15 + 46/23.'},
+    {type:'num', key:'ww2_ibA', title:'Sum of anions', unit:'meq/L',
+     prompt:'What is the sum of anions? (EW: HCO₃ 61.0, SO₄ 48.0, Cl 35.5)', eq:'meq/L = (mg/L) / EW', answer:IB_a, rel:0.01,
+     traps:[{id:'ww2_ibAm', v:244 / 61 + 96 / 96 + 71 / 35.5, lab:'Used molar mass for sulfate instead of equivalent weight', msg:'SO₄²⁻ has two charges: EW = 96/2.'}],
+     hint:'244/61 + 96/48 + 71/35.5.'},
+    {type:'num', key:'ww2_ibE', title:'Balance error', unit:'%',
+     prompt:'What is the percent balance error?', eq:'E = (Σa − Σc)/(Σa + Σc) × 100', answer:IB_err, abs:0.05,
+     traps:[{id:'ww2_ibEs', v:(IB_a - IB_c) / IB_a * 100, abs:0.05, lab:'Divided by anions only for the balance error', msg:'Divide by the sum of both.'}],
+     hint:'(8.0 − 7.97)/(15.97).'}],
+   debrief:`Cations ${fx(IB_c)} and anions ${fx(IB_a)} meq/L: an error of ${fx(IB_err, 2)}%. Well under 5%, so the analysis is sound.`},
+
+  // ===== Coagulation =====
+  {id:22, ch:'coag', art:'jar', name:'Switch to ferric', tag:'Lab',
+   tagline:'Chemical use and sludge',
+   brief:`Mariam is trialling ferric chloride (FeCl₃, ${FE.MW1} g/mol) at ${FE.dose} mg/L on ${fmt(FE.Q)} m³/d. Each mole forms one mole of ferric hydroxide sludge (Fe(OH)₃, ${FE.MW2} g/mol).`,
+   facts:[[`${FE.dose} mg/L`,'FeCl₃ dose'],[`${fmt(FE.Q)} m³/d`,'flow']],
+   steps:[
+    {type:'num', key:'ww2_feK', title:'Ferric chloride use', unit:'kg/d',
+     prompt:'How much FeCl₃ is used each day?', eq:'kg/d = mg/L × m³/d / 1000', answer:FE_kg, rel:0.01,
+     traps:[{id:'ww2_feKg', v:FE.dose * FE.Q, lab:'Didn’t convert g to kg', msg:'mg/L × m³/d = g/d; divide by 1000.'}],
+     hint:'30 × 20 000 / 1000.'},
+    {type:'num', key:'ww2_feS', title:'Hydroxide sludge', unit:'kg/d',
+     prompt:'How much Fe(OH)₃ sludge forms each day?', eq:'kg Fe(OH)₃ = kg FeCl₃ × 106.87/162.2', answer:FE_sl, rel:0.01,
+     traps:[{id:'ww2_feSinv', v:FE_kg * FE.MW1 / FE.MW2, lab:'Inverted the molar mass ratio', msg:'Fe(OH)₃ is lighter per mole than FeCl₃.'}],
+     hint:'600 × 0.659.'},
+    {type:'choice', key:'ww2_feph', title:'Why ferric?',
+     prompt:'One advantage of ferric over alum is that it…',
+     options:[{t:'works over a wider pH range', r:'ok', msg:'Right. Ferric coagulates well from about pH 4 to 9.'},
+      {t:'uses no alkalinity', r:'bad', lab:'Thought ferric consumes no alkalinity', msg:'Ferric also consumes alkalinity.'},
+      {t:'makes no sludge', r:'bad', lab:'Thought ferric coagulation makes no sludge', msg:'It makes hydroxide sludge, as you just found.'}]}],
+   debrief:`${fmt(FE_kg)} kg/d of ferric makes about ${fmt(FE_sl)} kg/d of hydroxide sludge, before adding the solids it captures.`},
+
+  {id:23, ch:'coag', art:'floc', name:'Paddles in the flocculator', tag:'Calculation',
+   tagline:'Drag power and G',
+   brief:`A paddle flocculator has ${PD.A} m² of paddle area with drag coefficient ${PD.CD}. Paddle tips move at ${PD.v} m/s, and the water moves at about a quarter of that, so the relative speed is ${PD.k * 100}% of tip speed. The basin is ${PD.V} m³.`,
+   facts:[[`${PD.A} m²`,'paddle area'],[`${PD.v} m/s`,'tip speed'],[`${PD.V} m³`,'basin']],
+   steps:[
+    {type:'num', key:'ww2_pdv', title:'Relative velocity', unit:'m/s',
+     prompt:'What is the paddle speed relative to the water?', eq:'v<sub>r</sub> = 0.75 v', answer:PD_vr, rel:0.01,
+     traps:[{id:'ww2_pdv25', v:0.25 * PD.v, lab:'Used the water speed instead of the relative speed', msg:'Relative speed = paddle − water = 75% of tip speed.'}],
+     hint:'0.75 × 0.6.'},
+    {type:'num', key:'ww2_pdP', title:'Power input', unit:'W',
+     prompt:'What power do the paddles put into the water?', eq:'P = C<sub>D</sub> A ρ v<sub>r</sub>³ / 2', answer:PD_P, rel:0.01,
+     traps:[{id:'ww2_pdP2', v:PD.CD * PD.A * 1000 * PD_vr ** 2 / 2, lab:'Used v² instead of v³ for drag power', msg:'Power is force × velocity, so v³.'}],
+     hint:'1.8 × 2 × 1000 × 0.45³ / 2.'},
+    {type:'num', key:'ww2_pdG', title:'Velocity gradient', unit:'1/s',
+     prompt:'What is the velocity gradient G?', eq:'G = √(P / (μV))', answer:PD_G, rel:0.01,
+     traps:[{id:'ww2_pdGs', v:PD_P / (PD.mu * PD.V), lab:'Forgot the square root in G', msg:'G = √(P/μV).'}],
+     hint:'√(164 / 0.5).'}],
+   debrief:`The paddles deliver ${fx(PD_P, 0)} W for G ≈ ${fx(PD_G, 0)} s⁻¹, right in the gentle flocculation range.`},
+
+  {id:24, ch:'coag', art:'mixer', name:'How coagulants work', tag:'Concepts',
+   tagline:'Four mechanisms',
+   brief:'A visiting student asks how a few mg/L of alum can clear muddy water. Mariam hands the question to you.',
+   facts:[['ζ','zeta potential']],
+   steps:[
+    {type:'match', key:'ww2_cgmatch', title:'Name the mechanism',
+     prompt:'Match each description.', choices:['Charge neutralisation','Sweep floc','Interparticle bridging','Double-layer compression'],
+     items:[{t:'Positive metal ions cancel the particles’ negative charge', ans:'Charge neutralisation'},{t:'Particles get trapped in a falling hydroxide precipitate', ans:'Sweep floc'},{t:'Long polymer chains link particles together', ans:'Interparticle bridging'},{t:'High ionic strength squeezes the charged layer around particles', ans:'Double-layer compression'}],
+     okMsg:'Right.', lab:'Mixed up coagulation mechanisms'},
+    {type:'choice', key:'ww2_cgzeta', title:'Zeta potential',
+     prompt:'Raw water particles have a zeta potential of −30 mV. Coagulation aims to bring it…',
+     options:[{t:'close to zero', r:'ok', msg:'Right. Near zero, particles stop repelling and can stick.'},
+      {t:'more negative', r:'bad', lab:'Thought coagulation increases particle charge', msg:'More charge means more repulsion.'},
+      {t:'strongly positive', r:'mid', lab:'Overshot the coagulant dose target', msg:'Overdosing restabilises particles with positive charge.'}]},
+    {type:'multi', key:'ww2_cgover', title:'Overdosing',
+     prompt:'What can happen if too much coagulant is added?',
+     options:[{t:'Particles restabilise with a positive charge', ok:true},{t:'Treated water turbidity rises again', ok:true},{t:'More sludge and chemical cost', ok:true},{t:'Water becomes perfectly clear', ok:false, lab:'Thought more coagulant always means clearer water'}],
+     okMsg:'Right. That is why jar tests find the optimum dose.', missLab:'Missed effects of coagulant overdosing'}],
+   debrief:'Coagulants cancel charge, sweep particles into floc, or bridge them. Jar tests find the dose that works without overdosing.'},
+
+  // ===== Sedimentation and filtration =====
+  {id:25, ch:'sed', art:'settle', name:'Which particles get caught?', tag:'Calculation',
+   tagline:'Ideal settling basin',
+   brief:`The settling tank runs at an overflow rate of ${DS.vo} m/h. Mariam wants to know how well it catches particles settling at ${DS.vs} m/h.`,
+   facts:[[`${DS.vo} m/h`,'overflow rate'],[`${DS.vs} m/h`,'particle settling velocity']],
+   steps:[
+    {type:'num', key:'ww2_dsF', title:'Removal fraction', unit:'%',
+     prompt:'In an ideal basin, what percentage of these particles is removed?', eq:'F = v<sub>s</sub> / v<sub>o</sub>', answer:DS.vs / DS.vo * 100, rel:0.01,
+     traps:[{id:'ww2_dsFinv', v:DS.vo / DS.vs * 100, lab:'Inverted the removal ratio', msg:'Removal can’t exceed 100%: F = v<sub>s</sub>/v<sub>o</sub>.'},
+            {id:'ww2_dsF0', v:0, abs:0.5, lab:'Thought slower particles are not removed at all', msg:'Particles entering low in the tank still reach the floor.'}],
+     hint:'1.0 / 1.5.'},
+    {type:'num', key:'ww2_dsA', title:'Area for complete removal', unit:'m²',
+     prompt:`For a flow of ${DS.Q} m³/h, what surface area would remove all of these particles?`, eq:'A = Q / v<sub>s</sub>', answer:DS.Q / DS.vs, rel:0.01,
+     traps:[{id:'ww2_dsAvo', v:DS.Q / DS.vo, lab:'Used the current overflow rate instead of the particle velocity', msg:'Set the overflow rate equal to v<sub>s</sub>.'}],
+     hint:'500 / 1.0.'},
+    {type:'choice', key:'ww2_dsdepth', title:'Deeper tank?',
+     prompt:'For discrete particles in an ideal basin, does making the tank deeper improve removal?',
+     options:[{t:'No. Removal depends on surface area, not depth', r:'ok', msg:'Right. Hazen’s classic result.'},
+      {t:'Yes, deeper is always better', r:'bad', lab:'Thought depth controls discrete particle removal', msg:'Deeper tanks give more time but particles must fall further.'},
+      {t:'Yes, removal doubles with depth', r:'bad', lab:'Thought removal scales with depth', msg:'Depth cancels out for discrete settling.'}]}],
+   debrief:`Two thirds of 1.0 m/h particles settle. Surface area, not depth, controls ideal settling.`},
+
+  {id:26, ch:'sed', art:'filter', name:'Bed expansion in backwash', tag:'Calculation',
+   tagline:'Fluidise the sand',
+   brief:`A sand bed is ${BX.L} m deep with porosity ${BX.n}. During backwash it expands until the porosity is ${BX.ne}.`,
+   facts:[[`${BX.L} m`,'bed depth'],[`${BX.n}`,'porosity at rest'],[`${BX.ne}`,'expanded porosity']],
+   steps:[
+    {type:'num', key:'ww2_bxL', title:'Expanded depth', unit:'m',
+     prompt:'What is the expanded bed depth?', eq:'L<sub>e</sub> = L (1 − n)/(1 − n<sub>e</sub>)', answer:BX_Le, rel:0.01,
+     traps:[{id:'ww2_bxLinv', v:BX.L * (1 - BX.ne) / (1 - BX.n), lab:'Inverted the expansion ratio', msg:'The sand volume is constant, so higher porosity means a deeper bed.'}],
+     hint:'0.6 × 0.58 / 0.45.'},
+    {type:'num', key:'ww2_bxP', title:'Expansion', unit:'%',
+     prompt:'What is the percentage bed expansion?', eq:'(L<sub>e</sub> − L)/L', answer:(BX_Le - BX.L) / BX.L * 100, rel:0.01,
+     traps:[{id:'ww2_bxPn', v:(BX.ne - BX.n) * 100, lab:'Took the porosity change as the expansion', msg:'Expansion compares depths.'}],
+     hint:'(0.773 − 0.6)/0.6.'},
+    {type:'choice', key:'ww2_bxtrough', title:'Trough height',
+     prompt:'Why must the wash-water troughs sit above the expanded bed?',
+     options:[{t:'So sand isn’t washed out with the dirty water', r:'ok', msg:'Right. Lost sand means a thinner filter.'},
+      {t:'To make backwash faster', r:'bad', lab:'Linked trough height to backwash speed', msg:'It’s about keeping the media.'},
+      {t:'It doesn’t matter', r:'bad', lab:'Ignored media loss in backwash', msg:'Troughs too low wash sand away.'}]}],
+   debrief:`The bed expands ${fx((BX_Le - BX.L) / BX.L * 100, 0)}% to ${fx(BX_Le, 2)} m. Troughs go above that to keep the sand.`},
+
+  {id:27, ch:'sed', art:'filter', name:'Filter run troubleshooting', tag:'Concepts',
+   tagline:'Head loss and breakthrough',
+   brief:'Filter 3 keeps needing early backwash. Mariam asks you to work through the possible causes.',
+   facts:[['head loss','clogging'],['breakthrough','turbidity rises']],
+   steps:[
+    {type:'match', key:'ww2_frmatch', title:'What ends the run?',
+     prompt:'Match each symptom to its meaning.', choices:['Head loss limit','Turbidity breakthrough'],
+     items:[{t:'Water level above the filter keeps rising', ans:'Head loss limit'},{t:'Filtered water turbidity climbs', ans:'Turbidity breakthrough'},{t:'Flow drops at constant head', ans:'Head loss limit'}],
+     okMsg:'Right. Either one ends a filter run.', lab:'Confused head loss with breakthrough'},
+    {type:'choice', key:'ww2_frdual', title:'Dual media',
+     prompt:'Why add a layer of coarse anthracite above the sand?',
+     options:[{t:'Big flocs are caught deeper in the coarse layer, so the surface doesn’t clog fast', r:'ok', msg:'Right. Dual media uses more of the bed depth.'},
+      {t:'Anthracite disinfects the water', r:'bad', lab:'Thought anthracite disinfects', msg:'It filters; it doesn’t disinfect.'},
+      {t:'It makes backwashing unnecessary', r:'bad', lab:'Thought dual media needs no backwash', msg:'All filters need backwashing.'}]},
+    {type:'multi', key:'ww2_frcause', title:'Short runs',
+     prompt:'Which could cause short filter runs?',
+     options:[{t:'Poor settling upstream sends more floc to the filter', ok:true},{t:'Algae in summer', ok:true},{t:'Mud balls from poor backwashing', ok:true},{t:'Lower filtration rate', ok:false, lab:'Thought a lower filtration rate shortens runs'}],
+     okMsg:'Right. Fix the upstream process first.', missLab:'Missed causes of short filter runs'}],
+   debrief:'Runs end on head loss or breakthrough. Dual media, good settling and thorough backwash keep runs long.'},
+
+  // ===== Disinfection =====
+  {id:28, ch:'dis', art:'contact', name:'Three logs of kill', tag:'Calculation',
+   tagline:'Chick–Watson',
+   brief:`Lab tests give a Chick–Watson rate constant of k = ${CW.k} L/(mg·min) for the target bacteria. Mariam holds a chlorine residual of ${CW.C} mg/L and needs ${CW.logs}-log (99.9%) inactivation.`,
+   facts:[[`${CW.k} L/(mg·min)`,'k'],[`${CW.C} mg/L`,'C'],[`${CW.logs}-log`,'target']],
+   steps:[
+    {type:'num', key:'ww2_cwln', title:'ln(N₀/N)', unit:'(no units)',
+     prompt:'What is ln(N₀/N) for 3-log inactivation?', eq:'ln(10³)', answer:Math.log(10 ** CW.logs), rel:0.01,
+     traps:[{id:'ww2_cwlog', v:CW.logs, lab:'Used log₁₀ where ln is needed', msg:'Chick–Watson uses natural logs: ln 1000 = 6.91.'}],
+     hint:'3 × 2.303.'},
+    {type:'num', key:'ww2_cwt', title:'Contact time', unit:'min',
+     prompt:'What contact time is needed?', eq:'t = ln(N₀/N) / (k C)', answer:CW_t, rel:0.01,
+     traps:[{id:'ww2_cwt10', v:CW.logs / (CW.k * CW.C), lab:'Used log₁₀ in the Chick–Watson time', msg:'Use ln.'}],
+     hint:'6.91 / 0.5.'},
+    {type:'choice', key:'ww2_cwdbl', title:'Double the dose',
+     prompt:'If Mariam doubles the residual to 2 mg/L, the contact time needed…',
+     options:[{t:'halves', r:'ok', msg:'Right. With n = 1, C × t is constant.'},
+      {t:'quarters', r:'bad', lab:'Thought time falls with C²', msg:'With first-order dependence on C, t ∝ 1/C.'},
+      {t:'stays the same', r:'bad', lab:'Ignored concentration in kill rate', msg:'Higher C speeds kill.'}]}],
+   debrief:`${fx(CW_t, 1)} minutes at ${CW.C} mg/L gives 3 logs. C × t is what counts.`},
+
+  {id:29, ch:'dis', art:'contact', name:'Hypochlorite instead of gas', tag:'Operation',
+   tagline:'Liquid dosing',
+   brief:`The works is switching from chlorine gas to ${HY.pct}% sodium hypochlorite (density ${HY.rho} kg/L). The dose is ${HY.dose} mg/L as Cl₂ on ${fmt(HY.Q)} m³/d.`,
+   facts:[[`${HY.pct}%`,'available chlorine'],[`${HY.rho} kg/L`,'density'],[`${HY.dose} mg/L`,'dose']],
+   steps:[
+    {type:'num', key:'ww2_hyK', title:'Chlorine needed', unit:'kg/d',
+     prompt:'How much chlorine (as Cl₂) is needed per day?', eq:'kg/d = mg/L × m³/d / 1000', answer:HY_kg, rel:0.01,
+     traps:[{id:'ww2_hyKg', v:HY.dose * HY.Q, lab:'Didn’t convert g to kg', msg:'Divide by 1000.'}],
+     hint:'2 × 15 000 / 1000.'},
+    {type:'num', key:'ww2_hyL', title:'Solution pumped', unit:'L/d',
+     prompt:'How many litres of hypochlorite solution per day?', eq:'L/d = kg/d / (kg Cl₂ per L)', answer:HY_L, rel:0.01,
+     traps:[{id:'ww2_hyLrho', v:HY_kg / (HY.pct / 100), lab:'Ignored solution density', msg:'Each litre weighs 1.2 kg, so holds 0.15 kg of chlorine.'}],
+     hint:'12.5% × 1.2 kg/L = 150 g/L.'},
+    {type:'choice', key:'ww2_hystore', title:'Storage',
+     prompt:'Why shouldn’t the works buy a year’s supply of hypochlorite at once?',
+     options:[{t:'It decomposes over time, especially when warm, losing strength and forming chlorate', r:'ok', msg:'Right. Keep stocks fresh and cool.'},
+      {t:'It gets stronger with age', r:'bad', lab:'Thought hypochlorite strengthens with age', msg:'It weakens.'},
+      {t:'It freezes in the desert', r:'bad', lab:'Gave an implausible storage reason', msg:'Heat, not cold, is the issue.'}]}],
+   debrief:`${HY_kg} kg/d of chlorine means ${fx(HY_L, 0)} L/d of hypochlorite. Store it cool and use it fresh.`},
+
+  {id:30, ch:'dis', art:'breakpoint', name:'pH and chlorine power', tag:'Calculation',
+   tagline:'HOCl versus OCl⁻',
+   brief:`Free chlorine splits between strong HOCl and weak OCl⁻ depending on pH (pK<sub>a</sub> = ${HO.pKa}). Mariam wants to know how pH affects disinfection.`,
+   facts:[[`${HO.pKa}`,'pK<sub>a</sub>']],
+   steps:[
+    {type:'num', key:'ww2_ho7', title:'HOCl at pH 7', unit:'%',
+     prompt:'What percentage of free chlorine is HOCl at pH 7?', eq:'HOCl fraction = 1/(1 + 10<sup>pH − pKa</sup>)', answer:HO_f(7) * 100, rel:0.01,
+     traps:[{id:'ww2_ho7inv', v:(1 - HO_f(7)) * 100, lab:'Gave the OCl⁻ fraction instead of HOCl', msg:'Below the pK<sub>a</sub>, HOCl dominates.'}],
+     hint:'1/(1 + 10<sup>−0.5</sup>).'},
+    {type:'num', key:'ww2_ho8', title:'HOCl at pH 8', unit:'%',
+     prompt:'And at pH 8?', eq:'1/(1 + 10<sup>0.5</sup>)', answer:HO_f(8) * 100, rel:0.01,
+     traps:[{id:'ww2_ho8inv', v:(1 - HO_f(8)) * 100, lab:'Gave the OCl⁻ fraction instead of HOCl', msg:'Above the pK<sub>a</sub>, OCl⁻ dominates.'}],
+     hint:'1/(1 + 3.16).'},
+    {type:'choice', key:'ww2_hopH', title:'What to do?',
+     prompt:'After lime softening the water is at pH 9. What does that mean for chlorination?',
+     options:[{t:'Disinfection is much weaker; disinfect before raising pH or allow more CT', r:'ok', msg:'Right. At pH 9 only about 3% is HOCl.'},
+      {t:'Disinfection is stronger at high pH', r:'bad', lab:'Thought high pH strengthens chlorine', msg:'OCl⁻ is about 80 times weaker than HOCl.'},
+      {t:'pH doesn’t matter for chlorine', r:'bad', lab:'Ignored pH in chlorine disinfection', msg:'pH sets the HOCl share.'}]}],
+   debrief:`HOCl is ${fx(HO_f(7) * 100, 0)}% at pH 7 but ${fx(HO_f(8) * 100, 0)}% at pH 8. Chlorinate at lower pH where you can.`},
+
+  // ===== Wastewater =====
+  {id:31, ch:'ww', art:'sewer', name:'The dairy’s discharge', tag:'Calculation',
+   tagline:'Population equivalent',
+   brief:`A dairy wants to connect ${PE.Q} m³/d of wastewater at ${fmt(PE.BOD)} mg/L BOD₅. A resident produces about ${PE.g} g BOD₅ per day.`,
+   facts:[[`${PE.Q} m³/d`,'flow'],[`${fmt(PE.BOD)} mg/L`,'BOD₅'],[`${PE.g} g/c/d`,'per person']],
+   steps:[
+    {type:'num', key:'ww2_peK', title:'BOD load', unit:'kg/d',
+     prompt:'What BOD₅ load does the dairy send?', eq:'kg/d = Q × C / 1000', answer:PE_kg, rel:0.01,
+     traps:[{id:'ww2_peKg', v:PE.Q * PE.BOD, lab:'Didn’t convert g to kg', msg:'Divide by 1000.'}],
+     hint:'500 × 1200 / 1000.'},
+    {type:'num', key:'ww2_peN', title:'Population equivalent', unit:'people',
+     prompt:'How many residents does that equal?', eq:'PE = load / per-capita load', answer:PE_n, rel:0.01,
+     traps:[{id:'ww2_peNQ', v:PE.Q * 1000 / 200, lab:'Based population equivalent on flow instead of BOD load', msg:'PE here is about organic load.'}],
+     hint:'600 000 g / 60 g.'},
+    {type:'choice', key:'ww2_pepre', title:'What to ask',
+     prompt:'What should Mariam ask the dairy to do?',
+     options:[{t:'Pre-treat to cut BOD before discharge, or pay a strength surcharge', r:'ok', msg:'Right. 10 000 PE is a big new load.'},
+      {t:'Dilute with clean water first', r:'bad', lab:'Suggested dilution as treatment', msg:'Dilution doesn’t reduce the load in kg/d.'},
+      {t:'Nothing; BOD isn’t regulated', r:'bad', lab:'Ignored industrial BOD loads', msg:'Industrial loads are controlled by discharge permits.'}]}],
+   debrief:`The dairy equals about ${fmt(PE_n)} people. Industrial loads need pre-treatment or surcharges.`},
+
+  {id:32, ch:'ww', art:'primary', name:'Rain gets into the sewers', tag:'Calculation',
+   tagline:'Infiltration and inflow',
+   brief:`In dry weather the plant receives ${fmt(II.dry)} m³/d. After winter rains, inflow jumps to ${fmt(II.wet)} m³/d. The network is ${II.km} km long.`,
+   facts:[[`${fmt(II.dry)} m³/d`,'dry weather'],[`${fmt(II.wet)} m³/d`,'wet weather'],[`${II.km} km`,'sewers']],
+   steps:[
+    {type:'num', key:'ww2_iiV', title:'Infiltration and inflow', unit:'m³/d',
+     prompt:'How much extra water enters in wet weather?', eq:'I/I = Q<sub>wet</sub> − Q<sub>dry</sub>', answer:II.wet - II.dry, rel:0.01,
+     traps:[{id:'ww2_iiW', v:II.wet, lab:'Took total wet-weather flow as infiltration', msg:'Subtract the normal dry-weather flow.'}],
+     hint:'14 000 − 8000.'},
+    {type:'num', key:'ww2_iik', title:'Per km of sewer', unit:'m³/km/d',
+     prompt:'What is that per km of sewer?', eq:'I/I / length', answer:(II.wet - II.dry) / II.km, rel:0.01,
+     traps:[{id:'ww2_iikx', v:(II.wet - II.dry) * II.km, lab:'Multiplied by length instead of dividing', msg:'Per km means divide.'}],
+     hint:'6000 / 50.'},
+    {type:'num', key:'ww2_iiP', title:'Share of wet flow', unit:'%',
+     prompt:'What percentage of the wet-weather flow is rainwater?', eq:'I/I ÷ Q<sub>wet</sub>', answer:(II.wet - II.dry) / II.wet * 100, rel:0.01,
+     traps:[{id:'ww2_iiPd', v:(II.wet - II.dry) / II.dry * 100, lab:'Divided by dry flow instead of wet flow', msg:'The question asks the share of wet-weather flow.'}],
+     hint:'6000 / 14 000.'}],
+   debrief:`${fx((II.wet - II.dry) / II.wet * 100, 0)}% of the wet flow is rainwater. Fixing cracked pipes and illegal roof connections saves treatment capacity.`},
+
+  {id:33, ch:'ww', art:'bod', name:'What’s in raw sewage?', tag:'Concepts',
+   tagline:'Typical characteristics',
+   brief:'Mariam asks you to sanity-check the new lab’s first month of results.',
+   facts:[['COD > BOD','always']],
+   steps:[
+    {type:'match', key:'ww2_rsmatch', title:'Typical medium-strength values',
+     prompt:'Match each parameter to a typical value for medium-strength domestic sewage.', choices:['About 200–250 mg/L','About 400–500 mg/L','About 35–45 mg/L N','About 6–8 mg/L P'],
+     items:[{t:'BOD₅', ans:'About 200–250 mg/L'},{t:'COD', ans:'About 400–500 mg/L'},{t:'Total nitrogen', ans:'About 35–45 mg/L N'},{t:'Total phosphorus', ans:'About 6–8 mg/L P'}],
+     okMsg:'Right.', lab:'Misjudged typical sewage strengths'},
+    {type:'choice', key:'ww2_rscod', title:'Suspicious result',
+     prompt:'One sample shows BOD₅ = 300 mg/L and COD = 250 mg/L. What do you conclude?',
+     options:[{t:'Something is wrong: COD should always exceed BOD', r:'ok', msg:'Right. COD oxidises everything BOD does, and more.'},
+      {t:'It is a very biodegradable sample', r:'bad', lab:'Accepted BOD greater than COD', msg:'BOD can’t exceed COD.'},
+      {t:'Normal for industrial waste', r:'bad', lab:'Accepted BOD greater than COD for industry', msg:'Even industrial samples have COD > BOD.'}]},
+    {type:'multi', key:'ww2_rsratio', title:'BOD/COD ratio',
+     prompt:'Which are true about the BOD₅/COD ratio?',
+     options:[{t:'About 0.5 for typical domestic sewage', ok:true},{t:'A low ratio suggests hard-to-degrade or toxic waste', ok:true},{t:'It can help choose biological versus chemical treatment', ok:true},{t:'It is always exactly 1', ok:false, lab:'Thought BOD equals COD'}],
+     okMsg:'Right.', missLab:'Missed facts about the BOD/COD ratio'}],
+   debrief:'Typical sewage: BOD ~220, COD ~450 mg/L. COD always beats BOD; a low ratio flags tough industrial waste.'},
+
+  // ===== Activated sludge and sludge =====
+  {id:34, ch:'bio', art:'aeration', name:'How much sludge to return?', tag:'Operation',
+   tagline:'Return ratio from a mass balance',
+   brief:`Mariam wants MLSS of ${fmt(RS.X)} mg/L in the aeration tank. The return sludge from the clarifier thickens to ${fmt(RS.Xr)} mg/L. Plant flow is ${fmt(RS.Q)} m³/d.`,
+   facts:[[`${fmt(RS.X)} mg/L`,'MLSS'],[`${fmt(RS.Xr)} mg/L`,'RAS'],[`${fmt(RS.Q)} m³/d`,'flow']],
+   steps:[
+    {type:'num', key:'ww2_rsR', title:'Return ratio', unit:'(no units)',
+     prompt:'What return ratio R = Q<sub>r</sub>/Q is needed?', eq:'R = X / (X<sub>r</sub> − X)', answer:RS_R, abs:0.005,
+     traps:[{id:'ww2_rsRs', v:RS.X / RS.Xr, abs:0.005, lab:'Divided MLSS by RAS concentration directly', msg:'The mass balance gives R = X/(X<sub>r</sub> − X).'}],
+     hint:'3000 / 6000.'},
+    {type:'num', key:'ww2_rsQ', title:'Return flow', unit:'m³/d',
+     prompt:'What return sludge flow is that?', eq:'Q<sub>r</sub> = R × Q', answer:RS_R * RS.Q, rel:0.01,
+     traps:[{id:'ww2_rsQQ', v:RS.Q / RS_R, lab:'Divided by R instead of multiplying', msg:'Q<sub>r</sub> = R Q.'}],
+     hint:'0.5 × 20 000.'},
+    {type:'choice', key:'ww2_rsbulk', title:'Bulking sludge',
+     prompt:'Filamentous bulking stops the sludge thickening, so RAS falls to 6000 mg/L. What happens to R?',
+     options:[{t:'It must rise to 1.0 to hold the same MLSS', r:'ok', msg:'Right. Thin RAS means pumping much more.'},
+      {t:'It can fall', r:'bad', lab:'Thought thinner return sludge needs less return flow', msg:'Thinner RAS carries fewer solids per m³.'},
+      {t:'No change', r:'bad', lab:'Ignored RAS concentration in return ratio', msg:'R depends directly on X<sub>r</sub>.'}]}],
+   debrief:`R = ${RS_R}, so ${fmt(RS_R * RS.Q)} m³/d of return sludge. Watch settleability: bulking forces R up fast.`},
+
+  {id:35, ch:'bio', art:'digester', name:'Gas from the digester', tag:'Calculation',
+   tagline:'Biogas and methane',
+   brief:`The anaerobic digester receives ${fmt(DG.VS)} kg of volatile solids a day and destroys ${DG.d * 100}% of them. Each kg destroyed yields about ${DG.y} m³ of biogas, which is ${DG.ch4 * 100}% methane.`,
+   facts:[[`${fmt(DG.VS)} kg VS/d`,'feed'],[`${DG.d * 100}%`,'VS destroyed'],[`${DG.y} m³/kg`,'gas yield'],[`${DG.ch4 * 100}%`,'methane']],
+   steps:[
+    {type:'num', key:'ww2_dgD', title:'VS destroyed', unit:'kg/d',
+     prompt:'How much VS is destroyed each day?', eq:'VS<sub>d</sub> = feed × destruction', answer:DG_d, rel:0.01,
+     traps:[{id:'ww2_dgDr', v:DG.VS * (1 - DG.d), lab:'Gave the VS remaining instead of destroyed', msg:'Destroyed = 55% of the feed.'}],
+     hint:'2000 × 0.55.'},
+    {type:'num', key:'ww2_dgG', title:'Biogas', unit:'m³/d',
+     prompt:'How much biogas is produced?', eq:'G = VS<sub>d</sub> × yield', answer:DG_g, rel:0.01,
+     traps:[{id:'ww2_dgGf', v:DG.VS * DG.y, lab:'Used VS fed instead of VS destroyed for gas yield', msg:'Only destroyed VS makes gas.'}],
+     hint:'1100 × 0.9.'},
+    {type:'num', key:'ww2_dgM', title:'Methane', unit:'m³/d',
+     prompt:'How much of that is methane?', eq:'CH₄ = G × 0.65', answer:DG_m, rel:0.01,
+     traps:[{id:'ww2_dgMc', v:DG_g * (1 - DG.ch4), lab:'Gave the CO₂ fraction instead of methane', msg:'Methane is 65%.'}],
+     hint:'990 × 0.65.'}],
+   debrief:`${fmt(DG_m)} m³/d of methane, enough to heat the digester and run a small generator.`},
+
+  {id:36, ch:'bio', art:'sludgeage', name:'Squeeze the sludge', tag:'Finale',
+   tagline:'Dewatering',
+   brief:`End of the season. The plant makes ${DW.V} m³/d of digested sludge at ${DW.s1 * 100}% solids. A new belt press can dewater it to a ${DW.s2 * 100}% solids cake.`,
+   facts:[[`${DW.V} m³/d`,'sludge'],[`${DW.s1 * 100}%`,'feed solids'],[`${DW.s2 * 100}%`,'cake solids']],
+   steps:[
+    {type:'num', key:'ww2_dwK', title:'Dry solids', unit:'kg/d',
+     prompt:'How many kg of dry solids are in the sludge each day (density ≈ 1000 kg/m³)?', eq:'kg = V × solids × 1000', answer:DW_kg, rel:0.01,
+     traps:[{id:'ww2_dwKw', v:DW.V * 1000, lab:'Gave the wet mass instead of dry solids', msg:'Multiply by the solids fraction.'}],
+     hint:'75 × 0.04 × 1000.'},
+    {type:'num', key:'ww2_dwC', title:'Cake volume', unit:'m³/d',
+     prompt:'Roughly what volume of cake leaves the press?', eq:'V<sub>cake</sub> ≈ V × s₁ / s₂', answer:DW_c, rel:0.01,
+     traps:[{id:'ww2_dwCinv', v:DW.V * DW.s2 / DW.s1, lab:'Inverted the solids ratio', msg:'Dewatering shrinks the volume.'}],
+     hint:'75 × 4 / 22.'},
+    {type:'choice', key:'ww2_dwuse', title:'Where does it go?',
+     prompt:'What is the best use for well-digested, dewatered sludge that meets quality limits?',
+     options:[{t:'Land application as a soil conditioner', r:'ok', msg:'Right. It returns nutrients and organic matter to the soil.'},
+      {t:'Dumping in the wadi', r:'bad', lab:'Suggested uncontrolled sludge disposal', msg:'Uncontrolled dumping pollutes.'},
+      {t:'Mixing back into the drinking water', r:'bad', lab:'Suggested an unsafe sludge use', msg:'Never.'}]}],
+   debrief:`Dewatering cuts ${DW.V} m³ to about ${fx(DW_c, 1)} m³ a day. A great first season with Mariam, engineer.`}
+);
+
+Object.assign(ART, {
+  x_growth(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Population growth curve">
+    <line x1="40" y1="130" x2="340" y2="130" stroke="var(--line)" stroke-width="2"/><line x1="40" y1="130" x2="40" y2="10" stroke="var(--line)" stroke-width="2"/>
+    <path d="M40 112 C140 100 230 70 330 18" fill="none" stroke="var(--hot)" stroke-width="3"/>
+    <line x1="40" y1="112" x2="330" y2="76" stroke="var(--cold)" stroke-width="2" stroke-dasharray="5 4"/>
+    <text x="250" y="24" class="svgmuted">geometric</text><text x="250" y="100" class="svgmuted">arithmetic</text><text x="300" y="146" class="svgmuted">years</text></svg>`; }
+});
+}
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).
