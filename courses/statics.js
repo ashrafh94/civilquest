@@ -683,6 +683,7 @@ const ART = {
 };
 
 // ==== EXTENSION LEVELS START ====
+{
 // ---- Extra levels (19–36): three more per chapter ----
 const X3 = {T:2.6, v:[3, 4, 12]};                                        // kN, m (anchor to tower top)
 const X3_L = Math.hypot(...X3.v), X3_Fz = X3.T * X3.v[2] / X3_L, X3_thz = deg(Math.acos(X3.v[2] / X3_L));
@@ -1139,6 +1140,7 @@ Object.assign(ART, {
     ${arrow(240, 80, 240, 140, 'var(--hot)', 2)}${arrow(270, 110, 340, 110, 'var(--cold)', 2)}
     <text x="210" y="146" class="svgmuted">T₂ load</text><text x="300" y="104" class="svgmuted">T₁ hold</text></svg>`; }
 });
+}
 // ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,

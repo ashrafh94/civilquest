@@ -605,6 +605,7 @@ const ART = {
 };
 
 // ==== EXTENSION LEVELS START ====
+{
 // ---- Extra levels (19–36): three more per chapter ----
 const fx = (v, d = 2) => (+v).toFixed(d);
 const UW = {Gs:2.70, e:0.65, w:0.18};
@@ -1032,6 +1033,7 @@ Object.assign(ART, {
     <polygon points="118,14 118,134 70,134" fill="var(--cold-soft)" stroke="var(--cold)"/>${arrow(60, 94, 116, 94, 'var(--hot)', 3)}
     <text x="20" y="88" class="svgmuted">P_a at H/3</text></svg>`; }
 });
+}
 // ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,

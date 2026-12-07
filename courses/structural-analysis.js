@@ -586,6 +586,424 @@ const ART = {
     <line x1="280" y1="30" x2="296" y2="30" stroke="var(--hot)" stroke-width="2"/><text x="300" y="34" class="svgmuted">Δ</text><line x1="40" y1="132" x2="320" y2="132" stroke="var(--line)" stroke-width="3"/></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+{
+// ---- Extra levels (19–36): three more per chapter ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const COL = {a:8, b:6, D:5, Lv:2.5, n:4};
+const COL_A = COL.a * COL.b, COL_q = 1.2 * COL.D + 1.6 * COL.Lv, COL_P = COL_q * COL_A, COL_T = COL_P * COL.n;
+const TRI = {w:12, L:6};
+const TRI_W = TRI.w * TRI.L / 2, TRI_RA = TRI_W / 3, TRI_RB = 2 * TRI_W / 3, TRI_M = TRI.w * TRI.L ** 2 / (9 * Math.sqrt(3));
+const CPL = {M:30, a:2, L:6};
+const CPL_R = CPL.M / CPL.L, CPL_Mmax = Math.max(CPL_R * CPL.a, CPL_R * (CPL.L - CPL.a));
+const ILV = {L:10, P:80, w:10};
+const ILV_P = 0.5 * ILV.P, ILV_w = ILV.w * 0.5 * (ILV.L / 2) * 0.5;
+const ILM = {L:12, w:9, P:100};
+const ILM_y = ILM.L / 4, ILM_w = ILM.w * 0.5 * ILM.L * ILM_y, ILM_tot = ILM_w + ILM.P * ILM_y;
+const DF = {P:60, L:6, E:200e6, I:80e-6};                                 // kN, m, kN/m², m⁴
+const DF_EI = DF.E * DF.I, DF_d = DF.P * DF.L ** 3 / (48 * DF_EI) * 1000;
+const DF_th = DF.P * DF.L ** 2 / (16 * DF_EI), CB = {w:5, L:3};
+const CB_d = CB.w * CB.L ** 4 / (8 * DF_EI) * 1000;
+const MD = {L1:6, L2:4, Mu:50};
+const MD_k1 = 4 / MD.L1, MD_k2 = 4 / MD.L2, MD_DF1 = MD_k1 / (MD_k1 + MD_k2), MD_M1 = MD_DF1 * MD.Mu;
+const MD_k2p = 3 / MD.L2, MD_DF1p = MD_k1 / (MD_k1 + MD_k2p);
+const CM = {x:[0, 6, 12], M:120};
+const CM_xc = CM.x.reduce((a, b) => a + b, 0) / CM.x.length, CM_Ix = CM.x.reduce((s, x) => s + (x - CM_xc) ** 2, 0), CM_F = CM.M * (CM.x[2] - CM_xc) / CM_Ix;
+const BR = {H:30, w:6, h:4, A:500, E:200};                                // kN, m, m, mm², GPa
+const BR_L = Math.hypot(BR.w, BR.h), BR_c = BR.w / BR_L, BR_F = BR.H / BR_c;
+const BR_dl = BR_F * BR_L / (BR.A * 1e-6 * BR.E * 1e6) * 1000, BR_dr = BR_dl / BR_c;
+
+LEVELS.push(
+  // ===== Loads and determinacy =====
+  {id:19, ch:'det', art:'x_col', name:'Interior column load', tag:'Calculation',
+   tagline:'Tributary area, floor by floor',
+   brief:`Sami asks for the factored load on an interior column of the car park. Column grid is ${COL.a} m × ${COL.b} m, ${COL.n} suspended floors, dead load ${COL.D} kPa and live load ${COL.Lv} kPa. Use 1.2D + 1.6L.`,
+   facts:[[`${COL.a} × ${COL.b} m`,'grid'],[`${COL.D} kPa`,'dead'],[`${COL.Lv} kPa`,'live'],[`${COL.n}`,'floors']],
+   steps:[
+    {type:'num', key:'sa2_colA', title:'Tributary area', unit:'m²',
+     prompt:'What is the tributary area per floor for an interior column?', eq:'A = a · b', answer:COL_A, rel:0.01,
+     traps:[{id:'sa2_colq', v:COL_A / 4, lab:'Took a quarter bay as an interior column’s tributary area', msg:'An interior column collects half a bay on every side: one full bay.'}],
+     hint:'Half a bay each way.'},
+    {type:'num', key:'sa2_colP', title:'Load per floor', unit:'kN',
+     prompt:'What factored load does one floor deliver?', eq:'P = (1.2D + 1.6L) A', answer:COL_P, rel:0.01,
+     traps:[{id:'sa2_colser', v:(COL.D + COL.Lv) * COL_A, lab:'Used service loads where factored loads were asked', msg:'Apply 1.2 to dead and 1.6 to live.'}],
+     hint:'10 kPa × 48 m².'},
+    {type:'num', key:'sa2_colT', title:'Ground floor column', unit:'kN',
+     prompt:'What factored load reaches the ground-floor column?', eq:'P<sub>total</sub> = n · P', answer:COL_T, rel:0.01,
+     traps:[{id:'sa2_col1', v:COL_P, lab:'Forgot that lower columns carry all floors above', msg:'Loads accumulate down the building.'}],
+     hint:'Four floors.'}],
+   debrief:`The ground-floor column carries ${fx(COL_T, 0)} kN factored. Trace loads down the building, adding each floor.`},
+
+  {id:20, ch:'det', art:'determ', name:'How indeterminate is the frame?', tag:'Calculation',
+   tagline:'Count reactions and equations',
+   brief:'The pier office is a single-bay portal frame. Sami wants to compare fixed and pinned column bases.',
+   facts:[['3','equilibrium equations'],['3','reactions per fixed base'],['2','per pinned base']],
+   steps:[
+    {type:'num', key:'sa2_dtF', title:'Fixed bases', unit:'redundants',
+     prompt:'What is the degree of indeterminacy of a portal frame with two fixed bases?', eq:'i = r − 3 (single closed-free frame)', answer:3, abs:0.01,
+     traps:[{id:'sa2_dtF6', v:6, abs:0.01, lab:'Counted reactions without subtracting equations', msg:'Six reactions minus three equations.'}],
+     hint:'Each fixed base gives 3 reactions.'},
+    {type:'num', key:'sa2_dtP', title:'Pinned bases', unit:'redundants',
+     prompt:'And with two pinned bases?', eq:'i = r − 3', answer:1, abs:0.01,
+     traps:[{id:'sa2_dtP0', v:0, abs:0.01, lab:'Thought a two-pin portal frame is determinate', msg:'Four reactions, three equations: one redundant.'}],
+     hint:'Each pin gives 2 reactions.'},
+    {type:'choice', key:'sa2_dtset', title:'Settlement on soft fill',
+     prompt:'The office sits on soft fill that may settle unevenly. Which frame suffers least from settlement?',
+     options:[{t:'The less indeterminate one, since settlement causes forces only in redundant structures', r:'ok', msg:'Right. A determinate structure just moves; an indeterminate one fights the movement.'},
+      {t:'The fixed-base frame, because it is stiffer', r:'bad', lab:'Thought stiffer, more indeterminate frames handle settlement better', msg:'Stiffness attracts settlement forces.'},
+      {t:'No difference', r:'bad', lab:'Ignored settlement stresses in indeterminate structures', msg:'Indeterminate structures develop forces when supports move.'}]}],
+   debrief:'Fixed portal: 3 redundants. Two-pin portal: 1. On settling ground, fewer redundants means fewer surprise forces.'},
+
+  {id:21, ch:'det', art:'trib', name:'Which load is which?', tag:'Concepts',
+   tagline:'Loads and combinations',
+   brief:'A client asks why the drawings list so many load cases. Sami wants you to explain.',
+   facts:[['1.2D + 1.6L','typical gravity'],['0.9D + 1.0W','uplift check']],
+   steps:[
+    {type:'match', key:'sa2_ldmatch', title:'Classify the load',
+     prompt:'Match each load to its type.', choices:['Dead','Live','Environmental'],
+     items:[{t:'Weight of the concrete slab', ans:'Dead'},{t:'Parked cars', ans:'Live'},{t:'Sea wind on the façade', ans:'Environmental'},{t:'Fixed façade panels', ans:'Dead'},{t:'Crowds on the pier', ans:'Live'}],
+     okMsg:'Right. Permanent loads are dead; occupancy is live; wind, snow and earthquakes are environmental.', lab:'Misclassified a load type'},
+    {type:'choice', key:'sa2_ld09', title:'Why 0.9D?',
+     prompt:'Why does the uplift combination use 0.9 on dead load instead of 1.2?',
+     options:[{t:'Dead load helps resist uplift, so we assume a bit less of it', r:'ok', msg:'Right. Factor favourable loads down, adverse loads up.'},
+      {t:'Dead load is less certain in windy weather', r:'bad', lab:'Thought dead load changes with weather', msg:'It’s about dead load helping, not changing.'},
+      {t:'It’s a typo in the code', r:'bad', lab:'Dismissed a reduced load factor', msg:'It’s deliberate: favourable loads get factors below 1.'}]},
+    {type:'multi', key:'sa2_ldwhy', title:'Why load factors?',
+     prompt:'Load factors above 1 cover…',
+     options:[{t:'Loads larger than expected', ok:true},{t:'Simplifications in analysis', ok:true},{t:'Variation in material strength', ok:false, lab:'Confused load factors with resistance factors'},{t:'Uncertainty in load estimates', ok:true}],
+     okMsg:'Right. Material variation is handled by resistance factors on the strength side.', missLab:'Missed what load factors are for'}],
+   debrief:'Dead, live and environmental loads combine with factors. Factor up what hurts, factor down what helps.'},
+
+  // ===== Shear and moment =====
+  {id:22, ch:'sfd', art:'x_trib2', name:'Sand ramp on the beam', tag:'Calculation',
+   tagline:'A triangular load',
+   brief:`A sand-filled planter rests on a ${TRI.L} m simply supported beam. Its load rises from zero at A to ${TRI.w} kN/m at B.`,
+   facts:[[`${TRI.w} kN/m`,'peak at B'],[`${TRI.L} m`,'span']],
+   steps:[
+    {type:'num', key:'sa2_trRA', title:'Reaction at A', unit:'kN',
+     prompt:'What is the reaction at A (the zero end)?', eq:'R<sub>A</sub> = W/3', answer:TRI_RA, rel:0.01,
+     traps:[{id:'sa2_trhalf', v:TRI_W / 2, lab:'Split a triangular load equally between supports', msg:'The resultant acts at 2L/3 from A, so B takes more.'},
+            {id:'sa2_trswap', v:TRI_RB, lab:'Swapped the reactions for a triangular load', msg:'The heavy end is B, so B takes two thirds.'}],
+     hint:'Total 36 kN at 4 m from A.'},
+    {type:'num', key:'sa2_trRB', title:'Reaction at B', unit:'kN',
+     prompt:'What is the reaction at B?', eq:'R<sub>B</sub> = 2W/3', answer:TRI_RB, rel:0.01,
+     traps:[{id:'sa2_trRBw', v:TRI_W, lab:'Put the whole triangular load on one support', msg:'Both supports share it: 1/3 and 2/3.'}],
+     hint:'Total minus R<sub>A</sub>.'},
+    {type:'num', key:'sa2_trM', title:'Maximum moment', unit:'kN·m',
+     prompt:'Shear is zero at x = L/√3 from A. What is the maximum moment?', eq:'M<sub>max</sub> = w₀L² / (9√3)', answer:TRI_M, rel:0.01,
+     traps:[{id:'sa2_trM8', v:TRI.w * TRI.L ** 2 / 8, lab:'Used the uniform-load moment for a triangular load', msg:'wL²/8 is for a full uniform load at the peak intensity.'},
+            {id:'sa2_trMmid', v:TRI_RA * TRI.L / 2 - TRI.w * (TRI.L / 2) ** 3 / (6 * TRI.L), lab:'Took the maximum moment at mid-span for an unsymmetric load', msg:'Max moment is where shear is zero, at L/√3.'}],
+     hint:'x = 3.46 m.'}],
+   debrief:`R<sub>A</sub> = ${fx(TRI_RA)} kN, R<sub>B</sub> = ${fx(TRI_RB)} kN and M<sub>max</sub> = ${fx(TRI_M, 1)} kN·m at 3.46 m from A.`},
+
+  {id:23, ch:'sfd', art:'x_cplbeam', name:'A twisting bracket', tag:'Calculation',
+   tagline:'A point couple on a beam',
+   brief:`A bracket bolted to the side of a ${CPL.L} m simply supported beam applies a clockwise couple of ${CPL.M} kN·m at ${CPL.a} m from A, and nothing else.`,
+   facts:[[`${CPL.M} kN·m`,'couple'],[`${CPL.a} m`,'from A'],[`${CPL.L} m`,'span']],
+   steps:[
+    {type:'num', key:'sa2_cpR', title:'Support reactions', unit:'kN',
+     prompt:'What is the size of each support reaction?', eq:'R = M₀ / L', answer:CPL_R, rel:0.01,
+     traps:[{id:'sa2_cp0', v:0, abs:0.01, lab:'Thought a couple produces no support reactions', msg:'A couple needs an opposing couple from the supports: a pair of equal and opposite reactions.'}],
+     hint:'The reactions form a couple of their own.'},
+    {type:'num', key:'sa2_cpJ', title:'Jump in the moment diagram', unit:'kN·m',
+     prompt:'How big is the jump in the bending moment diagram at the bracket?', eq:'ΔM = M₀', answer:CPL.M, rel:0.01,
+     traps:[{id:'sa2_cpJ0', v:CPL_R * CPL.a, lab:'Read the moment beside the couple as the jump', msg:'A point couple causes a sudden jump equal to its size.'}],
+     hint:'Like a point load jumps the shear diagram.'},
+    {type:'num', key:'sa2_cpM', title:'Largest moment', unit:'kN·m',
+     prompt:'What is the largest bending moment (in size) in the beam?', eq:'|M|<sub>max</sub> = R · (L − a)', answer:CPL_Mmax, rel:0.01,
+     traps:[{id:'sa2_cpMa', v:CPL_R * CPL.a, lab:'Took the smaller side of the moment jump as the maximum', msg:'Just right of the couple the moment is larger: 5 × 4.'},
+            {id:'sa2_cpMM', v:CPL.M, lab:'Assumed the maximum moment equals the applied couple', msg:'The diagram jumps by 30, from −10 to +20.'}],
+     hint:'The shear is constant at 5 kN everywhere.'}],
+   debrief:`Reactions of ${fx(CPL_R)} kN, constant shear, and a ${CPL.M} kN·m jump at the bracket. The peak moment is ${fx(CPL_Mmax, 0)} kN·m.`},
+
+  {id:24, ch:'sfd', art:'udl', name:'Load, shear and moment rules', tag:'Concepts',
+   tagline:'Sketch diagrams without calculating',
+   brief:'Sami wants diagrams sketched before any numbers. He tests your rules of thumb.',
+   facts:[['dV/dx = −w','load to shear'],['dM/dx = V','shear to moment']],
+   steps:[
+    {type:'match', key:'sa2_rlmatch', title:'Shape of the diagram',
+     prompt:'Over a segment of beam, match the load to the shape of the moment diagram.', choices:['Straight line','Parabola','Cubic curve'],
+     items:[{t:'No load', ans:'Straight line'},{t:'Uniform load', ans:'Parabola'},{t:'Linearly varying load', ans:'Cubic curve'}],
+     okMsg:'Right. Each integration raises the order by one.', lab:'Mismatched load and moment diagram shapes'},
+    {type:'choice', key:'sa2_rlmax', title:'Where is M largest?',
+     prompt:'Between point loads, where can the moment have a peak?',
+     options:[{t:'Where the shear diagram crosses zero', r:'ok', msg:'Right. dM/dx = V = 0 at a maximum.'},
+      {t:'Where the shear is largest', r:'bad', lab:'Placed maximum moment at maximum shear', msg:'Maximum shear is where the moment changes fastest, not where it peaks.'},
+      {t:'Always at mid-span', r:'bad', lab:'Assumed maximum moment is always at mid-span', msg:'Only for symmetric loading.'}]},
+    {type:'multi', key:'sa2_rltrue', title:'True statements',
+     prompt:'Which are true?',
+     options:[{t:'A point load causes a jump in the shear diagram', ok:true},{t:'The change in moment equals the area under the shear diagram', ok:true},{t:'A pinned end has zero moment', ok:true},{t:'A free cantilever tip has maximum moment', ok:false, lab:'Put maximum moment at a cantilever’s free end'}],
+     okMsg:'Right. A cantilever’s moment is largest at the fixed end and zero at the tip.', missLab:'Missed rules for drawing shear and moment diagrams'}],
+   debrief:'Load integrates to shear, shear to moment. Peaks occur where V = 0, jumps where point loads or couples act.'},
+
+  // ===== Influence lines =====
+  {id:25, ch:'il', art:'x_il', name:'Shear at mid-span', tag:'Calculation',
+   tagline:'An influence line with a jump',
+   brief:`The pier approach is a ${ILV.L} m simple span. Sami wants the worst positive shear at mid-span C from an ${ILV.P} kN forklift axle, and from a ${ILV.w} kN/m crowd load you can place anywhere.`,
+   facts:[[`${ILV.L} m`,'span'],[`${ILV.P} kN`,'axle'],[`${ILV.w} kN/m`,'crowd']],
+   steps:[
+    {type:'num', key:'sa2_ivy', title:'Ordinate just right of C', unit:'(no units)',
+     prompt:'What is the influence-line ordinate for shear at C, for a unit load just to the right of C?', eq:'V<sub>C</sub> = R<sub>A</sub> = 1 − x/L', answer:0.5, abs:0.01,
+     traps:[{id:'sa2_ivyneg', v:-0.5, abs:0.01, lab:'Took the ordinate just left of the section instead of just right', msg:'Just left gives −0.5. Just right gives +0.5.'}],
+     hint:'With the load right of C, V<sub>C</sub> = R<sub>A</sub>.'},
+    {type:'num', key:'sa2_ivP', title:'Worst shear from the axle', unit:'kN',
+     prompt:'Where would you place the axle for the largest positive shear at C, and how big is it?', eq:'V = P · y<sub>max</sub>', answer:ILV_P, rel:0.01,
+     traps:[{id:'sa2_ivPfull', v:ILV.P, lab:'Assumed the full axle load passes as shear at mid-span', msg:'The biggest ordinate is 0.5, so only half the axle shows up.'}],
+     hint:'Just right of C.'},
+    {type:'num', key:'sa2_ivw', title:'Worst shear from the crowd', unit:'kN',
+     prompt:'For maximum positive shear, load only the positive part (C to B). What shear results?', eq:'V = w × (area of positive part)', answer:ILV_w, rel:0.01,
+     traps:[{id:'sa2_ivwall', v:0, abs:0.01, lab:'Loaded the whole span for maximum shear', msg:'Loading everything cancels positive and negative parts. Load only where the line is positive.'},
+            {id:'sa2_ivwrect', v:ILV.w * ILV.L / 2 * 0.5 * 2, lab:'Used a rectangle instead of a triangle for the positive area', msg:'The positive part is a triangle: ½ × 5 × 0.5.'}],
+     hint:'Area = ½ × 5 m × 0.5.'}],
+   debrief:`Worst shear at C is ${fx(ILV_P, 0)} kN from the axle and ${fx(ILV_w, 1)} kN from crowd load on half the span. Load only where the influence line helps you.`},
+
+  {id:26, ch:'il', art:'ilr', name:'Lane load plus a truck', tag:'Calculation',
+   tagline:'Moment at mid-span',
+   brief:`A ${ILM.L} m pier span carries a ${ILM.w} kN/m lane load over its full length plus a ${ILM.P} kN concentrated load placed where it hurts most. Sami wants the mid-span moment.`,
+   facts:[[`${ILM.L} m`,'span'],[`${ILM.w} kN/m`,'lane load'],[`${ILM.P} kN`,'point load']],
+   steps:[
+    {type:'num', key:'sa2_imy', title:'Peak ordinate', unit:'m',
+     prompt:'What is the peak of the influence line for moment at mid-span?', eq:'y = L/4', answer:ILM_y, rel:0.01,
+     traps:[{id:'sa2_imy2', v:ILM.L / 2, lab:'Took L/2 as the peak of the moment influence line', msg:'For moment at mid-span, the peak is ab/L = L/4.'}],
+     hint:'ab/L with a = b = 6 m.'},
+    {type:'num', key:'sa2_imw', title:'Moment from the lane load', unit:'kN·m',
+     prompt:'What mid-span moment does the lane load cause?', eq:'M = w × area', answer:ILM_w, rel:0.01,
+     traps:[{id:'sa2_imwpk', v:ILM.w * ILM.L * ILM_y, lab:'Multiplied by span × peak instead of the triangle area', msg:'The area under the influence line is a triangle: ½ × 12 × 3.'}],
+     hint:'Check: wL²/8.'},
+    {type:'num', key:'sa2_imT', title:'Total mid-span moment', unit:'kN·m',
+     prompt:'Add the point load at the peak. What is the total?', eq:'M = w·area + P·y', answer:ILM_tot, rel:0.01,
+     traps:[{id:'sa2_imTP', v:ILM_w + ILM.P * ILM.L / 2, lab:'Multiplied the point load by L/2 instead of the influence ordinate', msg:'Use the ordinate, L/4 = 3 m.'}],
+     hint:'100 × 3 extra.'}],
+   debrief:`Mid-span moment is ${fx(ILM_tot, 0)} kN·m: ${fx(ILM_w, 0)} from the lane and ${fx(ILM.P * ILM_y, 0)} from the point load.`},
+
+  {id:27, ch:'il', art:'muller', name:'Influence lines in your head', tag:'Concepts',
+   tagline:'Shapes for cantilevers and overhangs',
+   brief:'Sami sketches a cantilever and an overhanging beam on the whiteboard and asks you to describe their influence lines.',
+   facts:[['Müller-Breslau','release and displace']],
+   steps:[
+    {type:'choice', key:'sa2_iqcant', title:'Cantilever support reaction',
+     prompt:'What does the influence line for the vertical reaction at a cantilever’s fixed end look like?',
+     options:[{t:'A horizontal line at 1 across the whole cantilever', r:'ok', msg:'Right. Wherever the unit load sits, the support carries all of it.'},
+      {t:'A triangle from 0 at the support to 1 at the tip', r:'bad', lab:'Confused the reaction influence line with the moment one', msg:'That shape (scaled by length) is the moment influence line.'},
+      {t:'Zero everywhere', r:'bad', lab:'Thought a cantilever reaction does not depend on load position', msg:'It doesn’t depend on position, but it isn’t zero: it is always 1.'}]},
+    {type:'multi', key:'sa2_iqover', title:'Overhanging beam',
+     prompt:'For a beam with an overhang past support B, which are true?',
+     options:[{t:'R<sub>A</sub> goes negative when the load is on the overhang', ok:true},{t:'R<sub>B</sub> exceeds 1 when the load is on the overhang', ok:true},{t:'Influence lines for determinate beams are made of straight lines', ok:true},{t:'Influence lines are curved for all beams', ok:false, lab:'Thought determinate influence lines are curved'}],
+     okMsg:'Right. Determinate structures give straight-line influence lines; indeterminate ones give curves.', missLab:'Missed influence line features for overhanging beams'},
+    {type:'match', key:'sa2_iqwhat', title:'What is it for?',
+     prompt:'Match the diagram to what it shows.', choices:['Effect at one point, load anywhere','Effect everywhere, load fixed'],
+     items:[{t:'Influence line', ans:'Effect at one point, load anywhere'},{t:'Bending moment diagram', ans:'Effect everywhere, load fixed'},{t:'Shear force diagram', ans:'Effect everywhere, load fixed'}],
+     okMsg:'Right. An influence line follows one response as the load moves.', lab:'Confused influence lines with force diagrams'}],
+   debrief:'Influence lines fix the point and move the load. For determinate beams they are straight lines; Müller-Breslau gives the shape fast.'},
+
+  // ===== Deflections =====
+  {id:28, ch:'defl', art:'sag', name:'Point load sag check', tag:'Calculation',
+   tagline:'PL³/48EI',
+   brief:`A steel beam spanning ${DF.L} m carries a ${DF.P} kN point load at mid-span from a plant room unit. E = 200 GPa and I = 80 × 10⁶ mm⁴. The limit is L/360.`,
+   facts:[[`${DF.P} kN`,'mid-span'],[`${DF.L} m`,'span'],['80 × 10⁶ mm⁴','I']],
+   steps:[
+    {type:'num', key:'sa2_dfEI', title:'Flexural rigidity', unit:'kN·m²',
+     prompt:'What is EI in kN·m²?', eq:'EI = E × I', answer:DF_EI, rel:0.01,
+     traps:[{id:'sa2_dfEIu', v:DF_EI * 1000, lab:'Mixed units when converting EI to kN·m²', msg:'200 GPa = 200 × 10⁶ kN/m², and 80 × 10⁶ mm⁴ = 80 × 10⁻⁶ m⁴.'}],
+     hint:'200 × 10⁶ × 80 × 10⁻⁶.'},
+    {type:'num', key:'sa2_dfd', title:'Mid-span deflection', unit:'mm',
+     prompt:'What is the mid-span deflection?', eq:'δ = PL³ / (48EI)', answer:DF_d, rel:0.01,
+     traps:[{id:'sa2_dfd384', v:5 * DF.P * DF.L ** 3 / (384 * DF_EI) * 1000, lab:'Used the uniform-load deflection formula for a point load', msg:'5wL⁴/384EI is for a UDL. A central point load uses PL³/48EI.'}],
+     hint:'60 × 216 / (48 × 16 000) m.'},
+    {type:'choice', key:'sa2_dfok', title:'Does it pass?',
+     prompt:`The limit is L/360 = ${fx(DF.L * 1000 / 360, 1)} mm. What do you tell Sami?`,
+     options:[{t:'It just fails; use a slightly deeper section', r:'ok', msg:'Right. 16.9 mm is over 16.7 mm.'},
+      {t:'It passes comfortably', r:'bad', lab:'Misjudged a deflection check', msg:'Compare: 16.9 > 16.7 mm.'},
+      {t:'Deflection doesn’t matter if strength is fine', r:'bad', lab:'Ignored serviceability limits', msg:'Excess sag cracks finishes and makes floors feel bouncy.'}]}],
+   debrief:`δ = ${fx(DF_d, 1)} mm, just over the ${fx(DF.L * 1000 / 360, 1)} mm limit. Serviceability often governs steel beams.`},
+
+  {id:29, ch:'defl', art:'sag', name:'Slopes and a short cantilever', tag:'Calculation',
+   tagline:'Rotation at the bearing',
+   brief:`For the same beam (EI = ${fx(DF_EI, 0)} kN·m²), the bearing designer wants the end rotation under the ${DF.P} kN load. Then a ${CB.L} m cantilever canopy of the same section carries ${CB.w} kN/m.`,
+   facts:[[`${fx(DF_EI, 0)} kN·m²`,'EI'],[`${CB.L} m`,'canopy'],[`${CB.w} kN/m`,'canopy load']],
+   steps:[
+    {type:'num', key:'sa2_slth', title:'End rotation', unit:'rad',
+     prompt:'What is the end rotation of the simply supported beam?', eq:'θ = PL² / (16EI)', answer:DF_th, rel:0.01,
+     traps:[{id:'sa2_sl48', v:DF.P * DF.L ** 2 / (48 * DF_EI), lab:'Used the deflection denominator for the end slope', msg:'The end slope for a central point load is PL²/16EI.'}],
+     hint:'60 × 36 / (16 × 16 000).'},
+    {type:'num', key:'sa2_sldeg', title:'In degrees', unit:'°',
+     prompt:'What is that rotation in degrees?', eq:'θ° = θ × 180/π', answer:DF_th * 180 / Math.PI, rel:0.01,
+     traps:[{id:'sa2_slrad', v:DF_th, lab:'Didn’t convert radians to degrees', msg:'Multiply by 180/π.'}],
+     hint:'× 57.3.'},
+    {type:'num', key:'sa2_slcb', title:'Canopy tip deflection', unit:'mm',
+     prompt:'What is the tip deflection of the canopy?', eq:'δ = wL⁴ / (8EI)', answer:CB_d, rel:0.01,
+     traps:[{id:'sa2_slcb3', v:CB.w * CB.L ** 4 / (3 * DF_EI) * 1000, lab:'Used the point-load cantilever formula for a UDL', msg:'PL³/3EI is for a tip load. A UDL gives wL⁴/8EI.'}],
+     hint:'5 × 81 / (8 × 16 000) m.'}],
+   debrief:`End rotation is ${fx(DF_th * 180 / Math.PI, 2)}° and the canopy tip drops ${fx(CB_d, 1)} mm. Keep a table of standard cases handy.`},
+
+  {id:30, ch:'defl', art:'bracket', name:'Deflection methods', tag:'Concepts',
+   tagline:'Which tool for which job?',
+   brief:'A graduate asks Sami which deflection method to learn first. Sami asks you to answer.',
+   facts:[['∫ mM/EI dx','virtual work']],
+   steps:[
+    {type:'match', key:'sa2_dmmatch', title:'Pick the method',
+     prompt:'Match each job to a sensible method.', choices:['Standard formula','Virtual work','Moment-area'],
+     items:[{t:'Mid-span sag of a simply supported beam with a UDL', ans:'Standard formula'},{t:'Joint deflection of a truss', ans:'Virtual work'},{t:'Slope change between two points from the M/EI diagram', ans:'Moment-area'}],
+     okMsg:'Right. Use a formula when one exists, virtual work for trusses and frames, moment-area for slopes from M/EI.', lab:'Chose an awkward deflection method'},
+    {type:'choice', key:'sa2_dmEI', title:'Stiffer beam',
+     prompt:'Doubling I for the same span and load changes the deflection by…',
+     options:[{t:'halving it', r:'ok', msg:'Right. δ ∝ 1/EI.'},
+      {t:'quartering it', r:'bad', lab:'Thought deflection goes with 1/I²', msg:'Deflection is inversely proportional to I, not I².'},
+      {t:'no change', r:'bad', lab:'Ignored stiffness in deflection', msg:'EI is in the denominator of every formula.'}]},
+    {type:'multi', key:'sa2_dmspan', title:'Span effects',
+     prompt:'Which are true for a simply supported beam with a UDL?',
+     options:[{t:'Doubling the span multiplies deflection by 16', ok:true},{t:'Max deflection is at mid-span', ok:true},{t:'Deflection grows linearly with span', ok:false, lab:'Thought deflection grows linearly with span'},{t:'Deflection is proportional to load', ok:true}],
+     okMsg:'Right. δ ∝ wL⁴/EI, so span matters most.', missLab:'Missed how span and load affect deflection'}],
+   debrief:'δ ∝ wL⁴/EI. Span is king. Use formulas first, virtual work for trusses, moment-area for slopes.'},
+
+  // ===== Indeterminate beams =====
+  {id:31, ch:'indet', art:'x_md', name:'Moment distribution: one joint', tag:'Calculation',
+   tagline:'Distribution factors',
+   brief:`At joint B of the continuous deck, span BA is ${MD.L1} m and span BC is ${MD.L2} m, same EI, both far ends fixed. After locking the joint, there is an unbalanced moment of ${MD.Mu} kN·m to distribute.`,
+   facts:[[`${MD.L1} m`,'BA'],[`${MD.L2} m`,'BC'],[`${MD.Mu} kN·m`,'unbalanced']],
+   steps:[
+    {type:'num', key:'sa2_mdDF', title:'Distribution factor for BA', unit:'(no units)',
+     prompt:'What is the distribution factor DF<sub>BA</sub>?', eq:'DF = k / Σk, k = 4EI/L', answer:MD_DF1, abs:0.005,
+     traps:[{id:'sa2_mdDFL', v:MD.L1 / (MD.L1 + MD.L2), abs:0.005, lab:'Distributed moment by length instead of stiffness', msg:'Stiffness is 4EI/L, so the shorter span is stiffer and takes more.'}],
+     hint:'k ∝ 1/L: 1/6 and 1/4.'},
+    {type:'num', key:'sa2_mdM', title:'Moment to BA', unit:'kN·m',
+     prompt:'How much of the unbalanced moment goes into BA?', eq:'M<sub>BA</sub> = DF<sub>BA</sub> × M', answer:MD_M1, rel:0.01,
+     traps:[{id:'sa2_mdMc', v:(1 - MD_DF1) * MD.Mu, lab:'Gave BC’s share instead of BA’s', msg:'BA is the longer, less stiff member, so it takes less.'}],
+     hint:'0.4 × 50.'},
+    {type:'num', key:'sa2_mdCO', title:'Carry-over to A', unit:'kN·m',
+     prompt:'What moment carries over to the fixed end A?', eq:'M<sub>AB</sub> = ½ M<sub>BA</sub>', answer:MD_M1 / 2, rel:0.01,
+     traps:[{id:'sa2_mdCOf', v:MD_M1, lab:'Carried over the full moment instead of half', msg:'The carry-over factor to a fixed end is ½.'}],
+     hint:'Carry-over factor ½.'}],
+   debrief:`BA takes ${fx(MD_M1, 0)} kN·m and sends ${fx(MD_M1 / 2, 0)} kN·m to A. Stiffer members attract more moment.`},
+
+  {id:32, ch:'indet', art:'cont', name:'Pinned far end', tag:'Calculation',
+   tagline:'Modified stiffness 3EI/L',
+   brief:`Same joint B, but now the end C of the ${MD.L2} m span sits on a pin (end support of the deck). Unbalanced moment is still ${MD.Mu} kN·m.`,
+   facts:[['4EI/L','far end fixed'],['3EI/L','far end pinned']],
+   steps:[
+    {type:'num', key:'sa2_pfDF', title:'New DF<sub>BA</sub>', unit:'(no units)',
+     prompt:'With BC’s far end pinned, what is DF<sub>BA</sub>?', eq:'k<sub>BA</sub> = 4EI/6, k<sub>BC</sub> = 3EI/4', answer:MD_DF1p, abs:0.005,
+     traps:[{id:'sa2_pfDFold', v:MD_DF1, abs:0.005, lab:'Kept the fixed-end stiffness for a pinned far end', msg:'A pinned far end gives 3EI/L.'}],
+     hint:'0.667 / (0.667 + 0.75).'},
+    {type:'num', key:'sa2_pfM', title:'Moment to BA', unit:'kN·m',
+     prompt:'How much moment goes into BA now?', eq:'M<sub>BA</sub> = DF<sub>BA</sub> × M', answer:MD_DF1p * MD.Mu, rel:0.01,
+     traps:[{id:'sa2_pfMold', v:MD_M1, lab:'Used the old distribution factor', msg:'The pinned end changes BC’s stiffness, so the split changes.'}],
+     hint:'DF × 50.'},
+    {type:'choice', key:'sa2_pfwhy', title:'Why 3EI/L?',
+     prompt:'Why is a member with a pinned far end less stiff?',
+     options:[{t:'The far end is free to rotate, so it gives less resistance', r:'ok', msg:'Right. And no moment carries over to a pin.'},
+      {t:'Pins are weaker than fixed ends', r:'mid', lab:'Explained stiffness by support strength', msg:'It is about restraint of rotation, not strength.'},
+      {t:'It isn’t; it’s a modelling shortcut', r:'bad', lab:'Thought modified stiffness is only a shortcut', msg:'It reflects real behaviour: a free-to-rotate end is softer.'}]}],
+   debrief:`With C pinned, BA takes ${fx(MD_DF1p * MD.Mu, 1)} kN·m. Use 3EI/L for pinned far ends and carry nothing over to them.`},
+
+  {id:33, ch:'indet', art:'propped', name:'Pros and cons of continuity', tag:'Concepts',
+   tagline:'Why redundancy helps and hurts',
+   brief:'The pier owner asks whether the new deck should be continuous over the piers or a series of simple spans.',
+   facts:[['wL²/8','simple span moment'],['wL²/12','fixed-end moment']],
+   steps:[
+    {type:'multi', key:'sa2_cpro', title:'Advantages of continuity',
+     prompt:'Which are advantages of a continuous deck?',
+     options:[{t:'Smaller maximum moments', ok:true},{t:'Smaller deflections', ok:true},{t:'Alternative load paths if one part is damaged', ok:true},{t:'No forces from settlement or temperature', ok:false, lab:'Thought continuous structures ignore settlement and temperature'}],
+     okMsg:'Right. Continuity reduces moments and deflections, but settlement and temperature cause extra forces.', missLab:'Missed advantages of continuity'},
+    {type:'choice', key:'sa2_cset', title:'Pier settles',
+     prompt:'One pier settles 20 mm. In a continuous deck…',
+     options:[{t:'extra moments appear over the piers', r:'ok', msg:'Right. The deck is forced to bend to follow the settled pier.'},
+      {t:'nothing changes', r:'bad', lab:'Ignored settlement moments in continuous beams', msg:'That is true for simple spans, not continuous ones.'},
+      {t:'the moments drop', r:'bad', lab:'Thought settlement relieves moments', msg:'Settlement usually adds moment somewhere.'}]},
+    {type:'match', key:'sa2_cmatch', title:'Mid-span moment',
+     prompt:'Match each support condition to the mid-span moment under uniform load w.', choices:['wL²/8','wL²/24','wL²/14 (about)'],
+     items:[{t:'Simply supported', ans:'wL²/8'},{t:'Fixed at both ends', ans:'wL²/24'},{t:'Propped cantilever (max sagging)', ans:'wL²/14 (about)'}],
+     okMsg:'Right. More restraint means less sagging moment.', lab:'Mismatched support conditions and moments'}],
+   debrief:'Continuity cuts moments and deflections but brings settlement and temperature forces. Choose with the ground conditions in mind.'},
+
+  // ===== Frames =====
+  {id:34, ch:'frames', art:'x_col', name:'The cantilever method', tag:'Calculation',
+   tagline:'Columns as a cantilever',
+   brief:`A tall, slender frame on the pier has three equal columns at ${CM.x.join(', ')} m. At the inflection level of the bottom storey, wind gives an overturning moment of ${CM.M} kN·m.`,
+   facts:[[`${CM.x.join(', ')} m`,'column positions'],[`${CM.M} kN·m`,'overturning moment']],
+   steps:[
+    {type:'num', key:'sa2_cmxc', title:'Centroid of columns', unit:'m',
+     prompt:'Where is the centroid of the column areas?', eq:'x̄ = Σx / n', answer:CM_xc, rel:0.01,
+     traps:[{id:'sa2_cmxc0', v:0, abs:0.01, lab:'Measured from the first column instead of finding the centroid', msg:'Equal areas: average the positions.'}],
+     hint:'Equal columns.'},
+    {type:'num', key:'sa2_cmI', title:'Sum of x²', unit:'m²',
+     prompt:'What is Σ(x − x̄)² for the columns?', eq:'Σ(x − x̄)²', answer:CM_Ix, rel:0.01,
+     traps:[{id:'sa2_cmIraw', v:CM.x.reduce((s, x) => s + x * x, 0), lab:'Measured distances from the end instead of the centroid', msg:'Measure from the centroid.'}],
+     hint:'36 + 0 + 36.'},
+    {type:'num', key:'sa2_cmF', title:'Outer column axial force', unit:'kN',
+     prompt:'What axial force does each outer column carry?', eq:'F = M x / Σx²', answer:CM_F, rel:0.01,
+     traps:[{id:'sa2_cmFend', v:CM.M * CM.x[2] / CM.x.reduce((s, x) => s + x * x, 0), lab:'Measured column distances from the end column instead of the centroid', msg:'Use F = M x/Σx² with x measured from the centroid.'}],
+     hint:'120 × 6 / 72.'}],
+   debrief:`Outer columns carry ±${fx(CM_F, 0)} kN and the middle one nothing. The cantilever method suits tall, slender frames.`},
+
+  {id:35, ch:'frames', art:'x_brace', name:'Brace the bay', tag:'Calculation',
+   tagline:'A tension-only X-brace',
+   brief:`To stiffen the car park against sea wind, Sami adds an X-brace in a ${BR.w} m × ${BR.h} m bay. Only the tension diagonal works. The storey shear is ${BR.H} kN. The brace is ${BR.A} mm² of steel (E = ${BR.E} GPa).`,
+   facts:[[`${BR.w} × ${BR.h} m`,'bay'],[`${BR.H} kN`,'storey shear'],[`${BR.A} mm²`,'brace area']],
+   steps:[
+    {type:'num', key:'sa2_brF', title:'Brace force', unit:'kN',
+     prompt:'What is the tension in the active diagonal?', eq:'F = H / cos θ', answer:BR_F, rel:0.01,
+     traps:[{id:'sa2_brsin', v:BR.H / (BR.h / BR_L), lab:'Used the vertical component to balance a horizontal force', msg:'The horizontal component is F cos θ, with cos θ = 6/7.21.'},
+            {id:'sa2_brH', v:BR.H, lab:'Assumed the brace force equals the storey shear', msg:'The brace is inclined, so it carries more than H.'}],
+     hint:'Brace length √(6² + 4²).'},
+    {type:'num', key:'sa2_brdl', title:'Brace stretch', unit:'mm',
+     prompt:'How much does the brace stretch?', eq:'δ = F L / (A E)', answer:BR_dl, rel:0.01,
+     traps:[{id:'sa2_brdlw', v:BR_F * BR.w / (BR.A * 1e-6 * BR.E * 1e6) * 1000, lab:'Used the bay width instead of the brace length', msg:'Use the diagonal length, 7.21 m.'}],
+     hint:'A E = 100 000 kN.'},
+    {type:'num', key:'sa2_brdr', title:'Storey drift', unit:'mm',
+     prompt:'What sideways drift does that stretch allow?', eq:'Δ = δ / cos θ', answer:BR_dr, rel:0.01,
+     traps:[{id:'sa2_brdreq', v:BR_dl, lab:'Took brace stretch as the storey drift', msg:'The brace is inclined: Δ = δ/cos θ.'}],
+     hint:'Divide by 0.832.'}],
+   debrief:`The brace carries ${fx(BR_F, 1)} kN and allows ${fx(BR_dr, 1)} mm of drift. Bracing is far stiffer than frame action.`},
+
+  {id:36, ch:'frames', art:'infl', name:'Approximate methods review', tag:'Concepts',
+   tagline:'Sign-off day',
+   brief:'Last task before the drawings go out. Sami asks you to check the assumptions in the approximate analyses.',
+   facts:[['portal method','low, wide frames'],['cantilever method','tall, slender frames']],
+   steps:[
+    {type:'multi', key:'sa2_amport', title:'Portal method assumptions',
+     prompt:'Which are assumptions of the portal method?',
+     options:[{t:'Inflection points at mid-height of columns', ok:true},{t:'Inflection points at mid-span of beams', ok:true},{t:'Interior columns take twice the shear of exterior ones', ok:true},{t:'Column axial forces are proportional to distance from the centroid', ok:false, lab:'Mixed up portal and cantilever method assumptions'}],
+     okMsg:'Right. Axial force proportional to distance is the cantilever method.', missLab:'Missed portal method assumptions'},
+    {type:'match', key:'sa2_ammatch', title:'Pick the method',
+     prompt:'Match each frame to a suitable approximate method.', choices:['Portal method','Cantilever method','Gravity load: inflection at 0.1L'],
+     items:[{t:'Low, wide car park frame under wind', ans:'Portal method'},{t:'Tall, slender tower under wind', ans:'Cantilever method'},{t:'Beam in a frame under floor load', ans:'Gravity load: inflection at 0.1L'}],
+     okMsg:'Right. Shape decides the method for lateral loads.', lab:'Chose the wrong approximate method'},
+    {type:'choice', key:'sa2_amwhy', title:'Why bother?',
+     prompt:'Why use approximate methods when software exists?',
+     options:[{t:'To check software results quickly and catch input errors', r:'ok', msg:'Right. Every engineer needs a feel for the right answer.'},
+      {t:'They are more accurate than software', r:'bad', lab:'Thought approximate methods beat computer analysis', msg:'They are rougher, but fast and independent.'},
+      {t:'Codes require hand calculation only', r:'bad', lab:'Thought codes forbid computer analysis', msg:'Codes allow software; hand checks guard against mistakes.'}]}],
+   debrief:'Portal for low frames, cantilever for tall ones, and always a hand check on the software. The harbour project is signed off. Well done.'}
+);
+
+Object.assign(ART, {
+  x_col(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Column grid with the tributary area of an interior column shaded">
+    ${[60, 140, 220, 300].map(x => [30, 80, 130].map(y => `<rect x="${x - 5}" y="${y - 5}" width="10" height="10" fill="var(--ink)"/>`).join('')).join('')}
+    <rect x="100" y="55" width="80" height="50" fill="var(--hot-soft)" stroke="var(--hot)" stroke-dasharray="4 3"/>
+    <text x="196" y="72" class="svgmuted">tributary area</text></svg>`; },
+  x_trib2(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Simply supported beam with triangular load">
+    <polygon points="30,90 330,90 330,30" fill="var(--hot-soft)" stroke="var(--hot)"/>${beam(30, 330, 92)}${pin(30, 102)}${roller(330, 102)}
+    <text x="20" y="136" class="svgtext">A</text><text x="326" y="136" class="svgtext">B</text><text x="250" y="40" class="svgmuted">w₀</text></svg>`; },
+  x_cplbeam(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Beam with a point couple">
+    ${beam(30, 330, 80)}${pin(30, 90)}${roller(330, 90)}
+    <path d="M150 60 a22 22 0 1 1 -2 40" fill="none" stroke="var(--hot)" stroke-width="3"/>${arrow(150, 100, 144, 102, 'var(--hot)', 3)}
+    <text x="180" y="54" class="svgmuted">M₀</text><text x="20" y="130" class="svgtext">A</text><text x="326" y="130" class="svgtext">B</text></svg>`; },
+  x_il(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Influence line for shear at mid-span">
+    <line x1="30" y1="75" x2="330" y2="75" stroke="var(--line)" stroke-width="2"/>
+    <polyline points="30,75 180,115 180,35 330,75" fill="none" stroke="var(--hot)" stroke-width="3"/>
+    <text x="186" y="34" class="svgmuted">+0.5</text><text x="130" y="128" class="svgmuted">−0.5</text><text x="176" y="146" class="svgtext">C</text></svg>`; },
+  x_md(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Two-span beam with joint B locked then released">
+    ${wall(30, 60, 110)}${beam(30, 330, 80)}${wall(342, 60, 110)}<circle cx="210" cy="85" r="8" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="16" y="130" class="svgtext">A</text><text x="204" y="120" class="svgtext">B</text><text x="330" y="130" class="svgtext">C</text>
+    <path d="M196 60 a16 16 0 1 1 28 0" fill="none" stroke="var(--hot)" stroke-width="2"/><text x="190" y="44" class="svgmuted">unbalanced M</text></svg>`; },
+  x_brace(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Frame bay with an X-brace">
+    <rect x="80" y="20" width="200" height="110" fill="none" stroke="var(--ink)" stroke-width="4"/>
+    <line x1="80" y1="130" x2="280" y2="20" stroke="var(--hot)" stroke-width="3"/><line x1="80" y1="20" x2="280" y2="130" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4"/>
+    ${arrow(20, 20, 76, 20)}<text x="20" y="14" class="svgmuted">H</text><text x="290" y="80" class="svgmuted">tension diagonal</text></svg>`; }
+});
+}
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).

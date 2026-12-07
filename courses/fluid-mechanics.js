@@ -630,6 +630,7 @@ const ART = {
 };
 
 // ==== EXTENSION LEVELS START ====
+{
 // ---- Extra levels (19–36): three more per chapter ----
 const fx = (v, d = 2) => (+v).toFixed(d);
 const TANK = {sgo:0.85, ho:2, hw:1.5};                                    // oil SG, m oil, m water
@@ -1083,6 +1084,7 @@ Object.assign(ART, {
     <path d="M200 50 q30 0 50 90" fill="none" stroke="var(--cold)" stroke-width="4"/>
     <line x1="150" y1="50" x2="150" y2="80" stroke="var(--hot)"/><text x="156" y="70" class="svgmuted">H</text></svg>`; }
 });
+}
 // ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
