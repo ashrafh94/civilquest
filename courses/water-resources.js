@@ -807,6 +807,263 @@ const ART = {
     <text x="104" y="106" class="svgmuted">y₁</text>${arrow(300, 118, 300, 74, 'var(--hot)', 2)}<text x="306" y="100" class="svgtext">y₂</text><text x="200" y="40" class="svgtext">Fr₁ ≈ 8</text></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+{
+// ---- Extra levels (26–36): bring every chapter to six levels ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const DEM = {pop:12000, lcd:250, mdf:1.8};
+const DEM_avg = DEM.pop * DEM.lcd / 1000, DEM_md = DEM_avg * DEM.mdf;
+const EN = {z1:20, p1:150, V1:2, z2:5, V2:3, hL:4};
+const EN_H1 = EN.p1 / G + EN.z1 + EN.V1 ** 2 / (2 * G), EN_p2 = (EN_H1 - EN.z2 - EN.V2 ** 2 / (2 * G) - EN.hL) * G;
+const EQ = {De:0.20, D:0.15, L:200};
+const EQ_r = (EQ.De / EQ.D) ** 5, EQ_Le = EQ.L * EQ_r;
+const WH = {a:1200, dV:1.5, L:1500};
+const WH_dp = 1000 * WH.a * WH.dV / 1000, WH_dh = WH.a * WH.dV / G, WH_tc = 2 * WH.L / WH.a;
+const PP = {H0:50, a:2000, Hs:20, b:1000};
+const PP_Q1 = Math.sqrt((PP.H0 - PP.Hs) / (PP.a + PP.b)), PP_Q2 = Math.sqrt((PP.H0 - PP.Hs) / (PP.a / 4 + PP.b));
+const AF = {N1:1450, N2:1750, Q:0.1, H:40, P:50};
+const AF_r = AF.N2 / AF.N1;
+const CN = {P:80, CN:75};
+const CN_S = 25400 / CN.CN - 254, CN_Ia = 0.2 * CN_S, CN_Q = (CN.P - CN_Ia) ** 2 / (CN.P + 0.8 * CN_S);
+const RP = {T:50, n:25};
+const RP_R = 1 - (1 - 1 / RP.T) ** RP.n;
+const UW = {K:5e-4, r1:20, h1:18, r2:100, h2:20};
+const UW_dh2 = UW.h2 ** 2 - UW.h1 ** 2, UW_Q = Math.PI * UW.K * UW_dh2 / Math.log(UW.r2 / UW.r1) * 1000;   // L/s
+const SY = {A:50, Sy:0.15, dd:10, R:3, P:8};                               // km², -, m, Mm³/yr, Mm³/yr
+const SY_V = SY.A * 1e6 * SY.Sy * SY.dd / 1e6, SY_yr = SY_V / (SY.P - SY.R);
+const BW = {b:3, H:0.5};
+const BW_Q = 1.705 * BW.b * BW.H ** 1.5, BW_yc = Math.cbrt((BW_Q / BW.b) ** 2 / G);
+
+LEVELS.push(
+  // ===== Water issues and review =====
+  {id:26, ch:'intro', art:'balance', name:'How much water does the town need?', tag:'Planning',
+   tagline:'Demand and the maximum day',
+   brief:`Wadi Saif will grow to ${fmt(DEM.pop)} people using about ${DEM.lcd} L per person per day. Salma wants the desalination plant sized for the maximum day, with a factor of ${DEM.mdf}.`,
+   facts:[[`${fmt(DEM.pop)}`,'population'],[`${DEM.lcd} L/c/d`,'demand'],[`${DEM.mdf}`,'max-day factor']],
+   steps:[
+    {type:'num', key:'wr2_dmA', title:'Average day demand', unit:'m³/d',
+     prompt:'What is the average daily demand?', eq:'Q = P × q / 1000', answer:DEM_avg, rel:0.01,
+     traps:[{id:'wr2_dmL', v:DEM.pop * DEM.lcd, lab:'Left the demand in litres instead of m³', msg:'Divide litres by 1000 for m³.'}],
+     hint:'12 000 × 250 L.'},
+    {type:'num', key:'wr2_dmM', title:'Maximum day demand', unit:'m³/d',
+     prompt:'What is the maximum day demand?', eq:'Q<sub>md</sub> = 1.8 Q<sub>avg</sub>', answer:DEM_md, rel:0.01,
+     traps:[{id:'wr2_dmMd', v:DEM_avg / DEM.mdf, lab:'Divided by the peaking factor instead of multiplying', msg:'Peak demand is higher than average.'}],
+     hint:'× 1.8.'},
+    {type:'choice', key:'wr2_dmPH', title:'Peak hour',
+     prompt:'What usually covers the peak hour, which is higher still?',
+     options:[{t:'Storage tanks, refilled overnight', r:'ok', msg:'Right. The plant runs at max-day rate; tanks cover hourly peaks.'},
+      {t:'A bigger desalination plant', r:'bad', lab:'Sized treatment for peak hour instead of using storage', msg:'That would leave expensive plant idle most of the day.'},
+      {t:'Lower pressure at peak times', r:'bad', lab:'Planned to let pressure drop to meet peaks', msg:'Pressure must stay up for firefighting and service.'}]}],
+   debrief:`Average ${fmt(DEM_avg)} m³/d, maximum day ${fmt(DEM_md)} m³/d. Plants follow the maximum day; tanks handle the peak hour.`},
+
+  {id:27, ch:'intro', art:'pipeline', name:'Review: pressure down the hill', tag:'Review',
+   tagline:'Energy equation with losses',
+   brief:`Water flows from point 1 (elevation ${EN.z1} m, pressure ${EN.p1} kPa, velocity ${EN.V1} m/s) down to point 2 (elevation ${EN.z2} m, velocity ${EN.V2} m/s). The head loss between them is ${EN.hL} m.`,
+   facts:[[`${EN.z1} m, ${EN.p1} kPa, ${EN.V1} m/s`,'point 1'],[`${EN.z2} m, ${EN.V2} m/s`,'point 2'],[`${EN.hL} m`,'head loss']],
+   steps:[
+    {type:'num', key:'wr2_enH', title:'Total head at 1', unit:'m',
+     prompt:'What is the total head at point 1?', eq:'H = p/γ + z + V²/2g', answer:EN_H1, rel:0.005,
+     traps:[{id:'wr2_enHnoV', v:EN.p1 / G + EN.z1, lab:'Left out the velocity head', msg:'Add V²/2g.'}],
+     hint:'150/9.81 + 20 + 4/19.62.'},
+    {type:'num', key:'wr2_enP', title:'Pressure at 2', unit:'kPa',
+     prompt:'What is the pressure at point 2?', eq:'p₂/γ = H₁ − z₂ − V₂²/2g − h<sub>L</sub>', answer:EN_p2, rel:0.01,
+     traps:[{id:'wr2_enPnoL', v:(EN_H1 - EN.z2 - EN.V2 ** 2 / (2 * G)) * G, lab:'Ignored head loss in the energy equation', msg:'Subtract the 4 m of loss.'},
+            {id:'wr2_enPm', v:EN_p2 / G, lab:'Gave pressure head in metres instead of kPa', msg:'Multiply by γ = 9.81 kN/m³.'}],
+     hint:'Pressure head × 9.81.'},
+    {type:'choice', key:'wr2_enwhy', title:'Why higher?',
+     prompt:'Why is the pressure at 2 higher than at 1?',
+     options:[{t:'The 15 m drop in elevation outweighs the friction loss and velocity gain', r:'ok', msg:'Right. Elevation head turns into pressure head going downhill.'},
+      {t:'Faster water has higher pressure', r:'bad', lab:'Thought faster flow raises pressure', msg:'Faster flow lowers pressure, all else equal.'},
+      {t:'Friction adds pressure', r:'bad', lab:'Thought friction raises pressure', msg:'Friction always removes energy.'}]}],
+   debrief:`p₂ ≈ ${fx(EN_p2, 0)} kPa. Downhill pipes gain pressure from elevation even as friction takes some away.`},
+
+  // ===== Pipelines =====
+  {id:28, ch:'pipe', art:'pipeline', name:'Equivalent pipe', tag:'Calculation',
+   tagline:'Swap one pipe for another',
+   brief:`Part of the distribution system has ${EQ.L} m of ${EQ.D * 1000} mm pipe. To analyse it with the rest of the ${EQ.De * 1000} mm network, Salma wants its equivalent length in ${EQ.De * 1000} mm pipe (same friction factor).`,
+   facts:[[`${EQ.D * 1000} mm × ${EQ.L} m`,'actual pipe'],[`${EQ.De * 1000} mm`,'equivalent diameter']],
+   steps:[
+    {type:'num', key:'wr2_eqr', title:'Diameter ratio to the fifth', unit:'(no units)',
+     prompt:'What is (D<sub>e</sub>/D)⁵?', eq:'h<sub>f</sub> ∝ L / D⁵ at fixed Q', answer:EQ_r, rel:0.01,
+     traps:[{id:'wr2_eqr2', v:(EQ.De / EQ.D) ** 2, lab:'Used D² instead of D⁵ for head loss at fixed flow', msg:'At fixed Q, V ∝ 1/D², so h<sub>f</sub> ∝ L V²/D ∝ L/D⁵.'}],
+     hint:'(200/150)⁵.'},
+    {type:'num', key:'wr2_eqL', title:'Equivalent length', unit:'m',
+     prompt:'What length of 200 mm pipe gives the same head loss?', eq:'L<sub>e</sub> = L (D<sub>e</sub>/D)⁵', answer:EQ_Le, rel:0.01,
+     traps:[{id:'wr2_eqLinv', v:EQ.L / EQ_r, lab:'Divided by the diameter ratio instead of multiplying', msg:'The bigger pipe loses less per metre, so you need more of it.'}],
+     hint:'200 × ratio.'},
+    {type:'choice', key:'wr2_equse', title:'Why bother?',
+     prompt:'Why are equivalent pipes useful?',
+     options:[{t:'They reduce series or parallel pipes to one pipe for quick network analysis', r:'ok', msg:'Right. A classic hand-calculation shortcut.'},
+      {t:'They are cheaper to build', r:'bad', lab:'Confused an analysis tool with a construction choice', msg:'Equivalent pipes are a calculation device.'},
+      {t:'They remove friction', r:'bad', lab:'Thought equivalent pipes remove friction', msg:'They have the same friction loss as the original.'}]}],
+   debrief:`${EQ.L} m of ${EQ.D * 1000} mm pipe acts like ${fx(EQ_Le, 0)} m of ${EQ.De * 1000} mm pipe. Head loss goes with L/D⁵.`},
+
+  {id:29, ch:'pipe', art:'reservoirs', name:'Slam the valve', tag:'Calculation',
+   tagline:'Water hammer',
+   brief:`A valve at the end of the ${WH.L} m supply main is closed suddenly, stopping water moving at ${WH.dV} m/s. The pressure wave speed is ${WH.a} m/s.`,
+   facts:[[`${WH.a} m/s`,'wave speed'],[`${WH.dV} m/s`,'velocity change'],[`${WH.L} m`,'main length']],
+   steps:[
+    {type:'num', key:'wr2_whp', title:'Pressure rise', unit:'kPa',
+     prompt:'What is the pressure rise from instant closure?', eq:'Δp = ρ a ΔV', answer:WH_dp, rel:0.01,
+     traps:[{id:'wr2_whhalf', v:WH_dp / 2, lab:'Halved the Joukowsky pressure rise', msg:'Δp = ρaΔV, no factor of ½.'}],
+     hint:'1000 × 1200 × 1.5 Pa.'},
+    {type:'num', key:'wr2_whh', title:'Head rise', unit:'m',
+     prompt:'What is that as a head rise?', eq:'Δh = a ΔV / g', answer:WH_dh, rel:0.01,
+     traps:[{id:'wr2_whhV', v:WH.dV ** 2 / (2 * G), lab:'Used the velocity head for water hammer', msg:'Water hammer is far bigger than V²/2g: Δh = aΔV/g.'}],
+     hint:'1200 × 1.5 / 9.81.'},
+    {type:'num', key:'wr2_whtc', title:'Critical closure time', unit:'s',
+     prompt:'Closing faster than what time counts as “instant”?', eq:'t<sub>c</sub> = 2L / a', answer:WH_tc, rel:0.01,
+     traps:[{id:'wr2_whtcL', v:WH.L / WH.a, lab:'Used one-way travel time instead of the round trip', msg:'The wave must travel to the reservoir and back: 2L/a.'}],
+     hint:'2 × 1500 / 1200.'}],
+   debrief:`Instant closure adds ${fmt(WH_dp)} kPa (${fx(WH_dh, 0)} m of head). Close valves slower than ${fx(WH_tc, 1)} s, or add surge protection.`},
+
+  // ===== Pumps =====
+  {id:30, ch:'pump', art:'curves', name:'Add a second pump', tag:'Selection',
+   tagline:'Pumps in parallel',
+   brief:`Each pump at the booster station follows H = ${PP.H0} − ${PP.a}Q². The system curve is H = ${PP.Hs} + ${PP.b}Q² (H in m, Q in m³/s). Salma wonders whether a second identical pump in parallel doubles the flow.`,
+   facts:[[`H = ${PP.H0} − ${PP.a}Q²`,'one pump'],[`H = ${PP.Hs} + ${PP.b}Q²`,'system']],
+   steps:[
+    {type:'num', key:'wr2_ppQ1', title:'One pump', unit:'m³/s',
+     prompt:'What flow does one pump deliver?', eq:'50 − 2000Q² = 20 + 1000Q²', answer:PP_Q1, rel:0.01,
+     traps:[{id:'wr2_ppQ1s', v:Math.sqrt((PP.H0 - PP.Hs) / PP.a), lab:'Ignored the system friction term', msg:'Set the pump curve equal to the full system curve.'}],
+     hint:'3000Q² = 30.'},
+    {type:'num', key:'wr2_ppQ2', title:'Two pumps in parallel', unit:'m³/s',
+     prompt:'What flow do two identical pumps in parallel deliver?', eq:'Parallel: H = 50 − 2000(Q/2)²', answer:PP_Q2, rel:0.01,
+     traps:[{id:'wr2_ppQ2d', v:2 * PP_Q1, lab:'Assumed parallel pumps double the system flow', msg:'More flow means more friction, so the operating point slides up the system curve.'}],
+     hint:'50 − 500Q² = 20 + 1000Q².'},
+    {type:'choice', key:'wr2_ppwhen', title:'When does parallel help most?',
+     prompt:'Parallel pumps give the biggest gain when the system curve is…',
+     options:[{t:'flat (mostly static lift, little friction)', r:'ok', msg:'Right. Then extra flow costs little extra head.'},
+      {t:'steep (mostly friction)', r:'bad', lab:'Thought parallel pumps suit friction-dominated systems', msg:'A steep curve eats the extra flow in friction; series suits that better.'},
+      {t:'it makes no difference', r:'bad', lab:'Ignored the system curve in pump selection', msg:'The system curve decides the gain.'}]}],
+   debrief:`One pump gives ${fx(PP_Q1, 3)} m³/s; two give ${fx(PP_Q2, 3)}, not double. Always plot the combined curve against the system.`},
+
+  {id:31, ch:'pump', art:'pumpset', name:'Turn up the speed', tag:'Calculation',
+   tagline:'Affinity laws',
+   brief:`A variable-speed drive lets the well pump run faster. At ${AF.N1} rpm it gives ${AF.Q} m³/s at ${AF.H} m head and draws ${AF.P} kW. Salma wants the figures at ${AF.N2} rpm.`,
+   facts:[[`${AF.N1} → ${AF.N2} rpm`,'speed'],[`${AF.Q} m³/s, ${AF.H} m, ${AF.P} kW`,'at 1450 rpm']],
+   steps:[
+    {type:'num', key:'wr2_afQ', title:'New flow', unit:'m³/s',
+     prompt:'What is the new flow?', eq:'Q ∝ N', answer:AF.Q * AF_r, rel:0.01,
+     traps:[{id:'wr2_afQ2', v:AF.Q * AF_r ** 2, lab:'Scaled flow with speed squared', msg:'Flow goes with N; head with N².'}],
+     hint:'× 1750/1450.'},
+    {type:'num', key:'wr2_afH', title:'New head', unit:'m',
+     prompt:'What is the new head?', eq:'H ∝ N²', answer:AF.H * AF_r ** 2, rel:0.01,
+     traps:[{id:'wr2_afH1', v:AF.H * AF_r, lab:'Scaled head linearly with speed', msg:'Head goes with N².'}],
+     hint:'× (1750/1450)².'},
+    {type:'num', key:'wr2_afP', title:'New power', unit:'kW',
+     prompt:'What is the new power draw?', eq:'P ∝ N³', answer:AF.P * AF_r ** 3, rel:0.01,
+     traps:[{id:'wr2_afP2', v:AF.P * AF_r ** 2, lab:'Scaled power with speed squared', msg:'Power goes with N³.'}],
+     hint:'× (1750/1450)³.'}],
+   debrief:`At ${AF.N2} rpm: ${fx(AF.Q * AF_r, 3)} m³/s, ${fx(AF.H * AF_r ** 2, 1)} m and ${fx(AF.P * AF_r ** 3, 1)} kW. A 21% speed rise costs 76% more power.`},
+
+  // ===== Hydrology =====
+  {id:32, ch:'hyd', art:'rational', name:'Runoff by curve number', tag:'Calculation',
+   tagline:'The SCS method',
+   brief:`A ${CN.P} mm storm falls on the new town’s mixed catchment, with a curve number of ${CN.CN}.`,
+   facts:[[`${CN.P} mm`,'rainfall'],[`${CN.CN}`,'CN']],
+   steps:[
+    {type:'num', key:'wr2_cnS', title:'Potential retention', unit:'mm',
+     prompt:'What is the potential maximum retention S?', eq:'S = 25400/CN − 254', answer:CN_S, rel:0.01,
+     traps:[{id:'wr2_cnSin', v:1000 / CN.CN - 10, lab:'Used the inch form of the curve number equation with mm', msg:'In millimetres, S = 25400/CN − 254.'}],
+     hint:'25400/75 − 254.'},
+    {type:'num', key:'wr2_cnIa', title:'Initial abstraction', unit:'mm',
+     prompt:'What is the initial abstraction?', eq:'I<sub>a</sub> = 0.2 S', answer:CN_Ia, rel:0.01,
+     traps:[{id:'wr2_cnIaS', v:CN_S, lab:'Used S as the initial abstraction', msg:'I<sub>a</sub> is 20% of S.'}],
+     hint:'0.2 × S.'},
+    {type:'num', key:'wr2_cnQ', title:'Runoff depth', unit:'mm',
+     prompt:'What depth of runoff results?', eq:'Q = (P − I<sub>a</sub>)² / (P + 0.8S)', answer:CN_Q, rel:0.01,
+     traps:[{id:'wr2_cnQlin', v:CN.P - CN_Ia, lab:'Took rainfall minus initial abstraction as the runoff', msg:'Infiltration continues after I<sub>a</sub>; use the full formula.'}],
+     hint:'(80 − 16.9)² / (80 + 67.7).'}],
+   debrief:`About ${fx(CN_Q, 0)} mm of the ${CN.P} mm runs off. Higher CN (more paving) means more runoff.`},
+
+  {id:33, ch:'hyd', art:'rational', name:'The 50-year flood', tag:'Risk',
+   tagline:'Return period is not a schedule',
+   brief:`The town’s main storm channel is designed for the ${RP.T}-year flood. It should last ${RP.n} years.`,
+   facts:[[`${RP.T} yr`,'return period'],[`${RP.n} yr`,'design life']],
+   steps:[
+    {type:'num', key:'wr2_rpP', title:'Chance in any year', unit:'%',
+     prompt:'What is the chance of the design flood being exceeded in any one year?', eq:'p = 1/T', answer:100 / RP.T, rel:0.01,
+     traps:[{id:'wr2_rpT', v:RP.T, lab:'Gave the return period as a probability', msg:'p = 1/T = 2%.'}],
+     hint:'1/50.'},
+    {type:'num', key:'wr2_rpR', title:'Risk over the design life', unit:'%',
+     prompt:'What is the chance it is exceeded at least once in 25 years?', eq:'R = 1 − (1 − 1/T)ⁿ', answer:RP_R * 100, rel:0.01,
+     traps:[{id:'wr2_rplin', v:RP.n / RP.T * 100, lab:'Multiplied annual probability by years', msg:'Probabilities don’t simply add; use 1 − (1 − p)ⁿ.'}],
+     hint:'1 − 0.98²⁵.'},
+    {type:'choice', key:'wr2_rpmyth', title:'Just had one',
+     prompt:'A 50-year flood happened last year. The council says the town is safe for 49 years. Is that right?',
+     options:[{t:'No. The chance is still 2% every year', r:'ok', msg:'Right. Floods have no memory.'},
+      {t:'Yes, that is what “50-year” means', r:'bad', lab:'Read return period as a schedule', msg:'It is an average interval, not a timetable.'},
+      {t:'The chance is now lower', r:'bad', lab:'Thought a recent flood lowers next year’s risk', msg:'Each year is independent.'}]}],
+   debrief:`A 50-year flood has a ${fx(RP_R * 100, 0)}% chance of happening in 25 years. Return periods are probabilities, not schedules.`},
+
+  // ===== Groundwater =====
+  {id:34, ch:'gw', art:'well', name:'Farm well in the unconfined aquifer', tag:'Calculation',
+   tagline:'Dupuit–Thiem',
+   brief:`A farm well pumps from an unconfined aquifer with K = ${UW.K.toExponential(0)} m/s. Observation wells show a saturated thickness of ${UW.h1} m at ${UW.r1} m and ${UW.h2} m at ${UW.r2} m from the well.`,
+   facts:[[`${UW.K.toExponential(0)} m/s`,'K'],[`${UW.h1} m at ${UW.r1} m`,'near well'],[`${UW.h2} m at ${UW.r2} m`,'far well']],
+   steps:[
+    {type:'num', key:'wr2_uwdh', title:'Difference of squares', unit:'m²',
+     prompt:'What is h₂² − h₁²?', eq:'h₂² − h₁²', answer:UW_dh2, rel:0.01,
+     traps:[{id:'wr2_uwdhs', v:(UW.h2 - UW.h1) ** 2, lab:'Squared the difference instead of taking the difference of squares', msg:'Unconfined flow uses h₂² − h₁².'}],
+     hint:'400 − 324.'},
+    {type:'num', key:'wr2_uwQ', title:'Pumping rate', unit:'L/s',
+     prompt:'What is the steady pumping rate?', eq:'Q = πK(h₂² − h₁²) / ln(r₂/r₁)', answer:UW_Q, rel:0.01,
+     traps:[{id:'wr2_uwlog', v:UW_Q * Math.log(10) / Math.log10(10), lab:'Used log₁₀ instead of ln in the well equation', msg:'The Thiem equations use natural logs.'},
+            {id:'wr2_uw2pi', v:2 * UW_Q, lab:'Used 2π for an unconfined aquifer', msg:'Unconfined: π K (h₂² − h₁²)/ln(r₂/r₁).'}],
+     hint:'ln 5 = 1.609.'},
+    {type:'choice', key:'wr2_uwcone', title:'Pump harder',
+     prompt:'If the farmer doubles the pumping rate, the drawdown near the well…',
+     options:[{t:'more than doubles, because the saturated thickness shrinks', r:'ok', msg:'Right. In unconfined aquifers the flow area falls as the water table drops.'},
+      {t:'exactly doubles', r:'mid', lab:'Assumed linear drawdown in an unconfined aquifer', msg:'That holds for confined aquifers, not unconfined ones.'},
+      {t:'stays the same', r:'bad', lab:'Ignored the effect of pumping rate on drawdown', msg:'More pumping always deepens the cone.'}]}],
+   debrief:`The well yields about ${fx(UW_Q, 0)} L/s. Unconfined aquifers lose flow area as they’re drawn down.`},
+
+  {id:35, ch:'gw', art:'balance', name:'How long will the aquifer last?', tag:'Planning',
+   tagline:'Storage, recharge and pumping',
+   brief:`The basin aquifer covers ${SY.A} km² with specific yield ${SY.Sy}. Salma will allow at most ${SY.dd} m of average water table decline. Recharge is ${SY.R} million m³ a year; pumping is ${SY.P} million m³ a year.`,
+   facts:[[`${SY.A} km²`,'area'],[`${SY.Sy}`,'S<sub>y</sub>'],[`${SY.dd} m`,'allowed decline'],[`${SY.R} / ${SY.P} Mm³/yr`,'recharge / pumping']],
+   steps:[
+    {type:'num', key:'wr2_syV', title:'Usable storage', unit:'million m³',
+     prompt:'How much water can be taken from storage?', eq:'V = A S<sub>y</sub> Δh', answer:SY_V, rel:0.01,
+     traps:[{id:'wr2_syVn', v:SY.A * SY.dd, lab:'Left out specific yield', msg:'Only the drainable fraction S<sub>y</sub> of the aquifer volume can be pumped.'}],
+     hint:'50 × 10⁶ m² × 0.15 × 10 m.'},
+    {type:'num', key:'wr2_syT', title:'Years until the limit', unit:'years',
+     prompt:'How many years until the decline limit is reached?', eq:'t = V / (P − R)', answer:SY_yr, rel:0.01,
+     traps:[{id:'wr2_syTP', v:SY_V / SY.P, lab:'Ignored recharge in aquifer lifetime', msg:'Recharge offsets part of the pumping.'}],
+     hint:'Net loss 5 Mm³/yr.'},
+    {type:'choice', key:'wr2_sysafe', title:'Sustainable pumping',
+     prompt:'What pumping rate could continue indefinitely (roughly)?',
+     options:[{t:'Up to the recharge, about 3 million m³ a year', r:'ok', msg:'Right, and less if springs and wadis need some of it.'},
+      {t:'Any rate, if the wells are deep enough', r:'bad', lab:'Thought deeper wells make pumping sustainable', msg:'Deeper wells just mine the storage faster.'},
+      {t:'Twice the recharge', r:'bad', lab:'Thought pumping can exceed recharge indefinitely', msg:'Pumping above recharge always drains storage.'}]}],
+   debrief:`${SY_V} million m³ of storage lasts about ${fx(SY_yr, 0)} years at current pumping. Long term, pumping must match recharge.`},
+
+  // ===== Open channels =====
+  {id:36, ch:'open', art:'specenergy', name:'Measure the canal flow', tag:'Calculation',
+   tagline:'Broad-crested weir',
+   brief:`To measure deliveries, Salma installs a broad-crested weir across the ${BW.b} m wide canal. The upstream head over the crest is ${BW.H} m.`,
+   facts:[[`${BW.b} m`,'width'],[`${BW.H} m`,'head']],
+   steps:[
+    {type:'num', key:'wr2_bwQ', title:'Flow', unit:'m³/s',
+     prompt:'What is the flow (use Q ≈ 1.705 b H<sup>1.5</sup>)?', eq:'Q = 1.705 b H<sup>3/2</sup>', answer:BW_Q, rel:0.01,
+     traps:[{id:'wr2_bwH', v:1.705 * BW.b * BW.H, lab:'Used H instead of H<sup>1.5</sup>', msg:'Weir flow goes with H<sup>1.5</sup>.'}],
+     hint:'0.5<sup>1.5</sup> = 0.354.'},
+    {type:'num', key:'wr2_bwyc', title:'Depth on the crest', unit:'m',
+     prompt:'What is the critical depth on the crest?', eq:'y<sub>c</sub> = (q²/g)<sup>1/3</sup>', answer:BW_yc, rel:0.01,
+     traps:[{id:'wr2_bwycq', v:Math.cbrt(BW_Q ** 2 / G), lab:'Used total flow instead of flow per metre width', msg:'Use q = Q/b.'}],
+     hint:'q = Q/3.'},
+    {type:'choice', key:'wr2_bwwhy', title:'Why it works',
+     prompt:'Why can a broad-crested weir measure flow from one head reading?',
+     options:[{t:'Flow passes through critical depth on the crest, which fixes Q for a given head', r:'ok', msg:'Right. y<sub>c</sub> = ⅔ H on the crest.'},
+      {t:'The crest is calibrated by the manufacturer', r:'mid', lab:'Missed the critical-flow principle of weirs', msg:'Calibration helps, but the physics is critical flow.'},
+      {t:'Water always flows at 1 m/s over weirs', r:'bad', lab:'Assumed a fixed weir velocity', msg:'Velocity depends on head.'}]}],
+   debrief:`About ${fx(BW_Q)} m³/s, with critical depth ${fx(BW_yc, 3)} m (⅔ of the head) on the crest.`}
+);
+// Keep each chapter’s levels together, with the Wadi Saif finale last.
+{ const order = CHAPTERS.map(c => c.id); LEVELS.sort((a, b) => order.indexOf(a.ch) - order.indexOf(b.ch) || (a.id === 25) - (b.id === 25)); }
+}
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).
