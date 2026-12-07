@@ -604,6 +604,435 @@ const ART = {
     <text x="220" y="62" class="svgmuted">Df = 1.5 m</text><text x="150" y="140" class="svgmuted">failure surface</text></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+// ---- Extra levels (19–36): three more per chapter ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const UW = {Gs:2.70, e:0.65, w:0.18};
+const UW_S = UW.w * UW.Gs / UW.e, UW_g = (UW.Gs + UW_S * UW.e) * GW / (1 + UW.e), UW_gsat = (UW.Gs + UW.e) * GW / (1 + UW.e), UW_gsub = UW_gsat - GW;
+const DR = {emax:0.85, emin:0.45, e:0.58, Gs:2.65};
+const DR_Dr = (DR.emax - DR.e) / (DR.emax - DR.emin) * 100, DR_gd = DR.Gs * GW / (1 + DR.e);
+const SV = {D10:0.15, D30:0.45, D60:1.2};
+const SV_Cu = SV.D60 / SV.D10, SV_Cc = SV.D30 ** 2 / (SV.D10 * SV.D60);
+const SC = {ms:1.62, rhos:1550, msoil:2.05, w:0.12, max:1850};          // kg, kg/m³, kg, -, kg/m³
+const SC_V = SC.ms / SC.rhos, SC_rd = SC.msoil / SC_V / (1 + SC.w), SC_RC = SC_rd / SC.max * 100;
+const FH = {a:1.2, A:30, L:12, h1:80, h2:40, t:300};                     // cm², cm², cm, cm, cm, s
+const FH_k = FH.a * FH.L / (FH.A * FH.t) * Math.log(FH.h1 / FH.h2) / 100;   // m/s
+const LY = [[2, 1e-4], [1, 1e-6], [3, 5e-5]];                             // m, m/s
+const LY_H = LY.reduce((s, [h]) => s + h, 0), LY_kh = LY.reduce((s, [h, k]) => s + h * k, 0) / LY_H, LY_kv = LY_H / LY.reduce((s, [h, k]) => s + h / k, 0);
+const PL = {k:2e-4, i:0.05, n:0.35, L:50};
+const PL_v = PL.k * PL.i, PL_vs = PL_v / PL.n, PL_days = PL.L / PL_vs / 86400;
+const CAP = {gd:17, top:2, hc:1};                                         // kN/m³, m depth to top of capillary zone, m of capillary rise
+const CAP_u = -CAP.hc * GW, CAP_s = CAP.gd * CAP.top, CAP_e = CAP_s - CAP_u;
+const UP = {gs:20, H:4, dh:2};
+const UP_e0 = (UP.gs - GW) * UP.H, UP_e = UP_e0 - (UP.dh / UP.H) * GW * UP.H, UP_ic = (UP.gs - GW) / GW;
+const MV = {mv:0.25, ds:80, H:4, Hd:10, t90:9};                           // m²/MN, kPa, m, mm, min
+const MV_S = MV.mv / 1000 * MV.ds * MV.H * 1000;                          // mm
+const MV_cv = 0.848 * MV.Hd ** 2 / MV.t90 * 1e-6 * 60 * 24 * 365;         // m²/yr
+const UC = {H:6, cv:2, t:1, Sf:300};
+const UC_Tv = UC.cv * UC.t / (UC.H / 2) ** 2, UC_U = Math.sqrt(4 * UC_Tv / Math.PI);
+const UCS = {qu:120, qr:30};
+const MC = {c:5, phi:30, s:100, du:40};
+const MC_t = MC.c + MC.s * tand(MC.phi), MC_t2 = MC.c + (MC.s - MC.du) * tand(MC.phi);
+const RW2 = {phi:30, g:18, H:4};
+const RW2_Ka = (1 - Math.sin(RW2.phi * D2R)) / (1 + Math.sin(RW2.phi * D2R)), RW2_Pa = 0.5 * RW2_Ka * RW2.g * RW2.H ** 2;
+
+LEVELS.push(
+  // ===== Phase relations =====
+  {id:19, ch:'phase', art:'phase', name:'Unit weights for the design', tag:'Calculation',
+   tagline:'From G<sub>s</sub>, e and w to γ',
+   brief:`Karim needs unit weights for the stress calculations. The lab gives G<sub>s</sub> = ${UW.Gs}, void ratio e = ${UW.e} and water content ${UW.w * 100}% for the reclaimed sand.`,
+   facts:[[`${UW.Gs}`,'G<sub>s</sub>'],[`${UW.e}`,'e'],[`${UW.w * 100}%`,'w']],
+   steps:[
+    {type:'num', key:'sx2_uwS', title:'Degree of saturation', unit:'%',
+     prompt:'What is the degree of saturation?', eq:'S·e = w·G<sub>s</sub>', answer:UW_S * 100, rel:0.01,
+     traps:[{id:'sx2_uwSinv', v:UW.e / (UW.w * UW.Gs) * 100, lab:'Inverted the S·e = w·G<sub>s</sub> relationship', msg:'S = w G<sub>s</sub> / e, which must be 100% or less.'}],
+     hint:'0.18 × 2.70 / 0.65.'},
+    {type:'num', key:'sx2_uwg', title:'Bulk unit weight', unit:'kN/m³',
+     prompt:'What is the bulk unit weight at this water content?', eq:'γ = (G<sub>s</sub> + S e) γ<sub>w</sub> / (1 + e)', answer:UW_g, rel:0.01,
+     traps:[{id:'sx2_uwgsat', v:UW_gsat, lab:'Used the saturated unit weight for a partly saturated soil', msg:'The sand is only about 75% saturated. Use S e, not e.'},
+            {id:'sx2_uwgd', v:UW.Gs * GW / (1 + UW.e), lab:'Gave the dry unit weight instead of the bulk unit weight', msg:'Include the water in the voids: add S e.'}],
+     hint:'Use your S.'},
+    {type:'num', key:'sx2_uwsub', title:'Submerged unit weight', unit:'kN/m³',
+     prompt:'Below the water table it will be fully saturated. What is its submerged (buoyant) unit weight?', eq:'γ′ = γ<sub>sat</sub> − γ<sub>w</sub>', answer:UW_gsub, rel:0.01,
+     traps:[{id:'sx2_uwsat', v:UW_gsat, lab:'Forgot to subtract water for the buoyant unit weight', msg:'Below the water table, subtract γ<sub>w</sub>.'}],
+     hint:'γ<sub>sat</sub> = (G<sub>s</sub> + e) γ<sub>w</sub> / (1 + e).'}],
+   debrief:`The sand weighs ${fx(UW_g, 1)} kN/m³ above the water table and ${fx(UW_gsub, 1)} kN/m³ effective below it.`},
+
+  {id:20, ch:'phase', art:'sample', name:'How dense is the fill?', tag:'Calculation',
+   tagline:'Relative density of a sand',
+   brief:`The sand fill under the car park has e<sub>max</sub> = ${DR.emax} and e<sub>min</sub> = ${DR.emin} from lab tests. A field sample has e = ${DR.e}, with G<sub>s</sub> = ${DR.Gs}.`,
+   facts:[[`${DR.emax}`,'e<sub>max</sub>'],[`${DR.emin}`,'e<sub>min</sub>'],[`${DR.e}`,'field e']],
+   steps:[
+    {type:'num', key:'sx2_drD', title:'Relative density', unit:'%',
+     prompt:'What is the relative density?', eq:'D<sub>r</sub> = (e<sub>max</sub> − e)/(e<sub>max</sub> − e<sub>min</sub>)', answer:DR_Dr, rel:0.01,
+     traps:[{id:'sx2_drinv', v:100 - DR_Dr, lab:'Measured relative density from e<sub>min</sub> instead of e<sub>max</sub>', msg:'Relative density is measured down from the loosest state, e<sub>max</sub>.'}],
+     hint:'(0.85 − 0.58)/0.40.'},
+    {type:'num', key:'sx2_drgd', title:'Dry unit weight', unit:'kN/m³',
+     prompt:'What is the field dry unit weight?', eq:'γ<sub>d</sub> = G<sub>s</sub> γ<sub>w</sub> / (1 + e)', answer:DR_gd, rel:0.01,
+     traps:[{id:'sx2_drnoe', v:DR.Gs * GW, lab:'Left out the voids in a dry unit weight', msg:'Divide by 1 + e for the voids.'}],
+     hint:'2.65 × 9.81 / 1.58.'},
+    {type:'choice', key:'sx2_drcls', title:'Describe it',
+     prompt:'How would you describe this sand?',
+     options:[{t:'Dense (65–85%)', r:'ok', msg:'Right. Just into the dense range.'},
+      {t:'Loose (15–35%)', r:'bad', lab:'Misread the relative density scale', msg:'Loose sand has D<sub>r</sub> below 35%.'},
+      {t:'Very dense (85–100%)', r:'mid', lab:'Overstated the density class', msg:'Very dense starts at 85%.'}]}],
+   debrief:`D<sub>r</sub> = ${fx(DR_Dr, 1)}%, a dense sand at γ<sub>d</sub> = ${fx(DR_gd, 1)} kN/m³. Relative density matters more than γ<sub>d</sub> alone for sands.`},
+
+  {id:21, ch:'phase', art:'phase', name:'Ratios that trip people up', tag:'Concepts',
+   tagline:'Porosity, voids and water',
+   brief:'Karim reviews a junior’s lab sheet and finds a porosity of 1.2. He asks you to run a quick refresher.',
+   facts:[['n = e/(1 + e)','porosity'],['0 ≤ S ≤ 100%','saturation']],
+   steps:[
+    {type:'match', key:'sx2_rtmatch', title:'Can it exceed 1 (100%)?',
+     prompt:'Can each quantity exceed 1 (or 100%)?', choices:['Can exceed','Never exceeds'],
+     items:[{t:'Porosity n', ans:'Never exceeds'},{t:'Void ratio e', ans:'Can exceed'},{t:'Degree of saturation S', ans:'Never exceeds'},{t:'Water content w of a soft clay', ans:'Can exceed'}],
+     okMsg:'Right. Porosity and saturation are fractions of a whole; void ratio and water content are ratios to solids.', lab:'Confused which phase ratios are bounded'},
+    {type:'num', key:'sx2_rtn', title:'Porosity from void ratio', unit:'(no units)',
+     prompt:`What is the porosity when e = ${UW.e}?`, eq:'n = e / (1 + e)', answer:UW.e / (1 + UW.e), abs:0.005,
+     traps:[{id:'sx2_rtninv', v:(1 + UW.e) / UW.e, abs:0.01, lab:'Inverted the porosity formula', msg:'n = e/(1 + e), always below 1.'}],
+     hint:'0.65 / 1.65.'},
+    {type:'choice', key:'sx2_rtw', title:'Water content basis',
+     prompt:'Water content is the mass of water divided by…',
+     options:[{t:'the mass of dry solids', r:'ok', msg:'Right. That is why w can exceed 100%.'},
+      {t:'the total mass', r:'bad', lab:'Took water content as a fraction of total mass', msg:'Geotechnical w uses dry solids, not total mass.'},
+      {t:'the volume of voids', r:'bad', lab:'Mixed a mass ratio with a volume', msg:'Water content is a mass ratio.'}]}],
+   debrief:'Porosity and saturation are bounded; void ratio and water content are not. w is always on a dry-mass basis.'},
+
+  // ===== Classification and compaction =====
+  {id:22, ch:'class', art:'x_sieve', name:'Grade the sand', tag:'Calculation',
+   tagline:'C<sub>u</sub> and C<sub>c</sub> from the sieve curve',
+   brief:`The grading curve for the drainage blanket gives D<sub>10</sub> = ${SV.D10} mm, D<sub>30</sub> = ${SV.D30} mm and D<sub>60</sub> = ${SV.D60} mm. It has under 5% fines.`,
+   facts:[[`${SV.D10} mm`,'D<sub>10</sub>'],[`${SV.D30} mm`,'D<sub>30</sub>'],[`${SV.D60} mm`,'D<sub>60</sub>']],
+   steps:[
+    {type:'num', key:'sx2_svCu', title:'Uniformity coefficient', unit:'(no units)',
+     prompt:'What is C<sub>u</sub>?', eq:'C<sub>u</sub> = D<sub>60</sub> / D<sub>10</sub>', answer:SV_Cu, rel:0.01,
+     traps:[{id:'sx2_svCuinv', v:SV.D10 / SV.D60, lab:'Inverted the uniformity coefficient', msg:'C<sub>u</sub> = D<sub>60</sub>/D<sub>10</sub>, always 1 or more.'}],
+     hint:'1.2 / 0.15.'},
+    {type:'num', key:'sx2_svCc', title:'Coefficient of curvature', unit:'(no units)',
+     prompt:'What is C<sub>c</sub>?', eq:'C<sub>c</sub> = D<sub>30</sub>² / (D<sub>10</sub> D<sub>60</sub>)', answer:SV_Cc, rel:0.01,
+     traps:[{id:'sx2_svCcns', v:SV.D30 / (SV.D10 * SV.D60), lab:'Forgot to square D<sub>30</sub> in the curvature coefficient', msg:'D<sub>30</sub> is squared.'}],
+     hint:'0.45² / (0.15 × 1.2).'},
+    {type:'choice', key:'sx2_svcls', title:'USCS symbol',
+     prompt:'What is the USCS group symbol?',
+     options:[{t:'SW, well-graded sand', r:'ok', msg:'Right. C<sub>u</sub> ≥ 6 and 1 ≤ C<sub>c</sub> ≤ 3.'},
+      {t:'SP, poorly graded sand', r:'bad', lab:'Misapplied the well-graded criteria', msg:'Both criteria are met, so it is well graded.'},
+      {t:'GW, well-graded gravel', r:'bad', lab:'Classified a sand as gravel', msg:'D<sub>60</sub> is 1.2 mm, so most of it is sand-sized.'}]}],
+   debrief:`C<sub>u</sub> = ${fx(SV_Cu, 1)} and C<sub>c</sub> = ${fx(SV_Cc)}: a well-graded sand that will compact well and drain freely.`},
+
+  {id:23, ch:'class', art:'x_cone', name:'Sand cone on the subgrade', tag:'Calculation',
+   tagline:'Field density test',
+   brief:`You run a sand-cone test on the compacted subgrade. The hole took ${SC.ms} kg of calibrated sand (density ${SC.rhos} kg/m³). The soil dug out weighed ${SC.msoil} kg at ${SC.w * 100}% water content. The Proctor maximum dry density is ${SC.max} kg/m³.`,
+   facts:[[`${SC.ms} kg`,'sand in hole'],[`${SC.msoil} kg`,'soil removed'],[`${SC.max} kg/m³`,'ρ<sub>d,max</sub>']],
+   steps:[
+    {type:'num', key:'sx2_scV', title:'Hole volume', unit:'L',
+     prompt:'What is the volume of the hole?', eq:'V = m<sub>sand</sub> / ρ<sub>sand</sub>', answer:SC_V * 1000, rel:0.01,
+     traps:[{id:'sx2_scVm3', v:SC_V, lab:'Gave m³ when litres were asked', msg:'Multiply m³ by 1000 for litres.'}],
+     hint:'1.62 / 1550 m³.'},
+    {type:'num', key:'sx2_scrd', title:'Field dry density', unit:'kg/m³',
+     prompt:'What is the dry density of the soil?', eq:'ρ<sub>d</sub> = (m / V) / (1 + w)', answer:SC_rd, rel:0.01,
+     traps:[{id:'sx2_scwet', v:SC.msoil / SC_V, lab:'Gave the wet (bulk) density instead of the dry density', msg:'Divide by 1 + w to remove the water.'}],
+     hint:'Bulk density first, then divide by 1.12.'},
+    {type:'num', key:'sx2_scRC', title:'Relative compaction', unit:'%',
+     prompt:'What is the relative compaction?', eq:'RC = ρ<sub>d</sub> / ρ<sub>d,max</sub>', answer:SC_RC, rel:0.01,
+     traps:[{id:'sx2_scRCw', v:SC.msoil / SC_V / SC.max * 100, lab:'Compared wet density with maximum dry density', msg:'Compare dry with dry.'}],
+     hint:'Divide by 1850.'}],
+   debrief:`The subgrade is at ${fx(SC_RC, 1)}% relative compaction. With a 95% spec, that’s a near miss: one more roller pass.`},
+
+  {id:24, ch:'class', art:'chart', name:'Read the group symbols', tag:'Concepts',
+   tagline:'USCS in one minute',
+   brief:'The borehole logs from the old reclamation are full of two-letter codes. Karim wants you fluent before the design meeting.',
+   facts:[['G, S, M, C, O, Pt','first letters'],['W, P, L, H','second letters']],
+   steps:[
+    {type:'match', key:'sx2_ussym', title:'What does it mean?',
+     prompt:'Match each symbol.', choices:['Well-graded gravel','Poorly graded sand','Low-plasticity clay','High-plasticity silt','Peat'],
+     items:[{t:'GW', ans:'Well-graded gravel'},{t:'SP', ans:'Poorly graded sand'},{t:'CL', ans:'Low-plasticity clay'},{t:'MH', ans:'High-plasticity silt'},{t:'Pt', ans:'Peat'}],
+     okMsg:'Right. First letter is soil type, second is grading or plasticity.', lab:'Misread USCS group symbols'},
+    {type:'choice', key:'sx2_usA', title:'The A-line',
+     prompt:'On the plasticity chart, a fine soil plots above the A-line. It is…',
+     options:[{t:'a clay (C)', r:'ok', msg:'Right. Above the A-line is clay, below is silt or organic.'},
+      {t:'a silt (M)', r:'bad', lab:'Swapped clay and silt on the plasticity chart', msg:'Silts plot below the A-line.'},
+      {t:'a sand', r:'bad', lab:'Thought coarse soils go on the plasticity chart', msg:'The chart is for fine-grained soils only.'}]},
+    {type:'multi', key:'sx2_usfine', title:'Fine or coarse?',
+     prompt:'Which are true for USCS?',
+     options:[{t:'A soil is fine-grained if 50% or more passes the 0.075 mm sieve', ok:true},{t:'LL ≥ 50 means high plasticity (H)', ok:true},{t:'Gravel and sand split at the 4.75 mm sieve', ok:true},{t:'Peat is classified by its liquid limit only', ok:false, lab:'Thought peat is classified by Atterberg limits'}],
+     okMsg:'Right. Peat is identified by look, smell and organic content.', missLab:'Missed USCS classification rules'}],
+   debrief:'First letter: soil type. Second: grading for coarse soils, plasticity for fines. The A-line splits clay from silt.'},
+
+  // ===== Water flow in soil =====
+  {id:25, ch:'flow', art:'x_falling', name:'Falling-head test on the silt', tag:'Calculation',
+   tagline:'Slow water needs a standpipe',
+   brief:`A silty sample is ${FH.L} cm long with area ${FH.A} cm². The standpipe has area ${FH.a} cm². The water level drops from ${FH.h1} cm to ${FH.h2} cm in ${FH.t} s.`,
+   facts:[[`${FH.a} cm²`,'standpipe'],[`${FH.A} cm²`,'sample'],[`${FH.h1} → ${FH.h2} cm`,`in ${FH.t} s`]],
+   steps:[
+    {type:'num', key:'sx2_fhk', title:'Permeability', unit:'m/s',
+     prompt:'What is k in m/s?', eq:'k = (a L / A t) ln(h₁/h₂)', answer:FH_k, rel:0.01,
+     traps:[{id:'sx2_fhlog', v:FH_k * Math.log10(2) / Math.log(2), lab:'Used log base 10 where the natural log is needed', msg:'The falling-head formula uses ln, or 2.303 log₁₀.'},
+            {id:'sx2_fhcm', v:FH_k * 100, lab:'Left k in cm/s when m/s was asked', msg:'Divide cm/s by 100.'}],
+     hint:'ln 2 = 0.693.'},
+    {type:'choice', key:'sx2_fhwhy', title:'Why falling head?',
+     prompt:'Why use a falling-head test here rather than constant head?',
+     options:[{t:'Flow through fine soil is too small to measure accurately with constant head', r:'ok', msg:'Right. The standpipe magnifies a tiny flow into a visible drop.'},
+      {t:'Falling head is always more accurate', r:'mid', lab:'Thought one permeability test is better for all soils', msg:'Constant head suits clean sands and gravels.'},
+      {t:'Silt can’t be saturated', r:'bad', lab:'Thought silt cannot be saturated for testing', msg:'Silt can be saturated; the issue is the small flow.'}]},
+    {type:'match', key:'sx2_fhrange', title:'Typical k',
+     prompt:'Match each soil to its typical permeability.', choices:['About 10⁻² m/s','About 10⁻⁵ m/s','About 10⁻⁹ m/s'],
+     items:[{t:'Clean gravel', ans:'About 10⁻² m/s'},{t:'Silty sand', ans:'About 10⁻⁵ m/s'},{t:'Stiff clay', ans:'About 10⁻⁹ m/s'}],
+     okMsg:'Right. Permeability spans about ten orders of magnitude.', lab:'Misjudged typical permeability values'}],
+   debrief:`k ≈ ${FH_k.toExponential(2)} m/s, typical of a silt. Use falling head for fine soils, constant head for coarse ones.`},
+
+  {id:26, ch:'flow', art:'x_layers', name:'Layered reclamation', tag:'Calculation',
+   tagline:'Horizontal and vertical k differ',
+   brief:'The reclaimed ground is layered: 2 m of sand (k = 1 × 10⁻⁴ m/s), 1 m of silty clay (k = 1 × 10⁻⁶ m/s) and 3 m of silty sand (k = 5 × 10⁻⁵ m/s).',
+   facts:LY.map(([h, k]) => [`${h} m`, `k = ${k.toExponential(0)} m/s`]),
+   steps:[
+    {type:'num', key:'sx2_lykh', title:'Horizontal k', unit:'m/s',
+     prompt:'What is the equivalent horizontal permeability?', eq:'k<sub>h</sub> = Σ(k<sub>i</sub>h<sub>i</sub>) / H', answer:LY_kh, rel:0.01,
+     traps:[{id:'sx2_lyavg', v:LY.reduce((s, [, k]) => s + k, 0) / 3, lab:'Averaged layer permeabilities without weighting by thickness', msg:'Weight each k by its layer thickness.'}],
+     hint:'Thickness-weighted average.'},
+    {type:'num', key:'sx2_lykv', title:'Vertical k', unit:'m/s',
+     prompt:'What is the equivalent vertical permeability?', eq:'k<sub>v</sub> = H / Σ(h<sub>i</sub>/k<sub>i</sub>)', answer:LY_kv, rel:0.01,
+     traps:[{id:'sx2_lykvh', v:LY_kh, lab:'Used the horizontal formula for vertical flow', msg:'Vertical flow passes through every layer in series.'}],
+     hint:'6 / (2/10⁻⁴ + 1/10⁻⁶ + 3/(5 × 10⁻⁵)).'},
+    {type:'choice', key:'sx2_lywhy', title:'What controls k<sub>v</sub>?',
+     prompt:'What controls the vertical permeability?',
+     options:[{t:'The least permeable layer', r:'ok', msg:'Right. The 1 m clay layer acts like a lid.'},
+      {t:'The thickest layer', r:'bad', lab:'Thought the thickest layer controls vertical flow', msg:'In series, the tightest layer dominates.'},
+      {t:'The most permeable layer', r:'bad', lab:'Thought the most permeable layer controls vertical flow', msg:'That controls horizontal flow, not vertical.'}]}],
+   debrief:`k<sub>h</sub> ≈ ${LY_kh.toExponential(2)} m/s but k<sub>v</sub> ≈ ${LY_kv.toExponential(2)} m/s, ten times less. Thin clay layers make layered ground drain sideways.`},
+
+  {id:27, ch:'flow', art:'perm', name:'How fast does the salt move?', tag:'Calculation',
+   tagline:'Darcy velocity versus seepage velocity',
+   brief:`Seawater is seeping inland under the stadium. The sand has k = ${PL.k.toExponential(0)} m/s and porosity ${PL.n}, and the hydraulic gradient is ${PL.i}. The nearest well is ${PL.L} m away.`,
+   facts:[[`${PL.k.toExponential(0)} m/s`,'k'],[`${PL.i}`,'i'],[`${PL.n}`,'n']],
+   steps:[
+    {type:'num', key:'sx2_plv', title:'Darcy velocity', unit:'m/s',
+     prompt:'What is the Darcy (discharge) velocity?', eq:'v = k i', answer:PL_v, rel:0.01,
+     traps:[{id:'sx2_plk', v:PL.k, lab:'Took k as the flow velocity', msg:'Multiply k by the gradient.'}],
+     hint:'2 × 10⁻⁴ × 0.05.'},
+    {type:'num', key:'sx2_plvs', title:'Seepage velocity', unit:'m/s',
+     prompt:'What is the average seepage velocity through the pores?', eq:'v<sub>s</sub> = v / n', answer:PL_vs, rel:0.01,
+     traps:[{id:'sx2_pln', v:PL_v * PL.n, lab:'Multiplied by porosity instead of dividing', msg:'Water squeezes through the pores, so it moves faster: divide by n.'}],
+     hint:'Divide by 0.35.'},
+    {type:'num', key:'sx2_pld', title:'Travel time', unit:'days',
+     prompt:'How many days until salt water reaches the well?', eq:'t = L / v<sub>s</sub>', answer:PL_days, rel:0.01,
+     traps:[{id:'sx2_pldv', v:PL.L / PL_v / 86400, lab:'Used Darcy velocity for travel time instead of seepage velocity', msg:'Particles travel at the seepage velocity.'}],
+     hint:'86 400 s per day.'}],
+   debrief:`Salt water arrives in about ${fx(PL_days, 0)} days. For travel time, always divide Darcy velocity by porosity.`},
+
+  // ===== Effective stress =====
+  {id:28, ch:'stress', art:'x_cap', name:'Above the water table', tag:'Calculation',
+   tagline:'Capillary suction',
+   brief:`The water table is at ${CAP.top + CAP.hc} m depth, but the fine sand stays saturated for ${CAP.hc} m above it by capillary rise. Above that, the sand is dry (γ = ${CAP.gd} kN/m³). Look at a point ${CAP.top} m deep, at the top of the capillary zone.`,
+   facts:[[`${CAP.top + CAP.hc} m`,'water table'],[`${CAP.hc} m`,'capillary rise'],[`${CAP.gd} kN/m³`,'dry sand']],
+   steps:[
+    {type:'num', key:'sx2_capu', title:'Pore pressure', unit:'kPa',
+     prompt:'What is the pore water pressure at the top of the capillary zone? Keep the sign.', eq:'u = −γ<sub>w</sub> h<sub>c</sub>', answer:CAP_u, rel:0.01,
+     traps:[{id:'sx2_capup', v:-CAP_u, lab:'Gave capillary pore pressure as positive', msg:'Capillary water is in suction, so u is negative.'}],
+     hint:'1 m above the water table.'},
+    {type:'num', key:'sx2_cape', title:'Effective stress', unit:'kPa',
+     prompt:'What is the vertical effective stress there?', eq:'σ′ = σ − u', answer:CAP_e, rel:0.01,
+     traps:[{id:'sx2_capes', v:CAP_s, lab:'Ignored negative pore pressure in the capillary zone', msg:'Suction adds to effective stress: σ − (−9.81).'},
+            {id:'sx2_capem', v:CAP_s + CAP_u, lab:'Subtracted suction from total stress', msg:'σ′ = σ − u, and u is negative, so σ′ goes up.'}],
+     hint:'σ = 17 × 2 = 34 kPa.'},
+    {type:'choice', key:'sx2_capsand', title:'Sandcastles',
+     prompt:'Why can you build a sandcastle from damp sand but not dry sand?',
+     options:[{t:'Capillary suction adds effective stress and so strength', r:'ok', msg:'Right. Remove the water (or flood it) and the suction disappears.'},
+      {t:'Water is a glue', r:'mid', lab:'Called capillary suction a glue', msg:'Close: the effect is suction raising effective stress.'},
+      {t:'Wet sand is heavier', r:'bad', lab:'Linked damp sand strength to weight', msg:'Weight isn’t the reason; suction is.'}]}],
+   debrief:`Suction of ${fx(-CAP_u, 2)} kPa lifts σ′ to ${fx(CAP_e, 1)} kPa. Capillary strength is real but vanishes if the sand dries or floods.`},
+
+  {id:29, ch:'stress', art:'boil', name:'Upward seepage', tag:'Calculation',
+   tagline:'Flow can lift the soil',
+   brief:`At the bottom of the deep excavation, a ${UP.H} m sand layer (γ<sub>sat</sub> = ${UP.gs} kN/m³) has water flowing up through it, losing ${UP.dh} m of head across the layer.`,
+   facts:[[`${UP.H} m`,'sand layer'],[`${UP.gs} kN/m³`,'γ<sub>sat</sub>'],[`${UP.dh} m`,'head loss']],
+   steps:[
+    {type:'num', key:'sx2_upe0', title:'No flow', unit:'kPa',
+     prompt:'With no flow, what would σ′ be at the base of the layer?', eq:'σ′ = γ′ z', answer:UP_e0, rel:0.01,
+     traps:[{id:'sx2_upsat', v:UP.gs * UP.H, lab:'Used total instead of buoyant unit weight', msg:'Below the water table, use γ′ = γ<sub>sat</sub> − γ<sub>w</sub>.'}],
+     hint:'(20 − 9.81) × 4.'},
+    {type:'num', key:'sx2_upe', title:'With upward flow', unit:'kPa',
+     prompt:'With the upward flow, what is σ′ at the base?', eq:'σ′ = γ′ z − i γ<sub>w</sub> z', answer:UP_e, rel:0.01,
+     traps:[{id:'sx2_updown', v:UP_e0 + (UP.dh / UP.H) * GW * UP.H, lab:'Added seepage force for upward flow', msg:'Upward flow pushes the grains apart, reducing σ′.'}],
+     hint:'i = 2/4 = 0.5.'},
+    {type:'num', key:'sx2_upic', title:'Critical gradient', unit:'(no units)',
+     prompt:'At what gradient would σ′ reach zero (boiling)?', eq:'i<sub>c</sub> = γ′ / γ<sub>w</sub>', answer:UP_ic, rel:0.01,
+     traps:[{id:'sx2_upicinv', v:GW / (UP.gs - GW), lab:'Inverted the critical gradient', msg:'i<sub>c</sub> = γ′/γ<sub>w</sub>, close to 1 for most soils.'}],
+     hint:'10.19 / 9.81.'}],
+   debrief:`Upward flow halves σ′ to ${fx(UP_e, 1)} kPa. At i ≈ ${fx(UP_ic)} the sand would boil.`},
+
+  {id:30, ch:'stress', art:'x_cap', name:'Effective stress, explained', tag:'Concepts',
+   tagline:'Terzaghi’s big idea',
+   brief:'The stadium client asks why engineers obsess over the water table. Karim asks you to explain effective stress in plain words.',
+   facts:[['σ′ = σ − u','Terzaghi']],
+   steps:[
+    {type:'multi', key:'sx2_espr', title:'What does σ′ control?',
+     prompt:'Which soil behaviours are controlled by effective stress?',
+     options:[{t:'Shear strength', ok:true},{t:'Volume change and settlement', ok:true},{t:'The colour of the soil', ok:false, lab:'Linked effective stress to non-mechanical properties'},{t:'Friction between grains', ok:true}],
+     okMsg:'Right. Strength and compression both depend on σ′, not σ.', missLab:'Missed what effective stress controls'},
+    {type:'choice', key:'sx2_esflood', title:'Flooding the site',
+     prompt:'The ground surface is flooded with 1 m of standing water. What happens to σ′ in the soil below?',
+     options:[{t:'Nothing: σ and u both rise by the same amount', r:'ok', msg:'Right. The water adds equally to σ and u.'},
+      {t:'It rises by 9.81 kPa', r:'bad', lab:'Thought free water on the surface raises effective stress', msg:'u rises by the same 9.81 kPa, so σ′ is unchanged.'},
+      {t:'It falls by 9.81 kPa', r:'bad', lab:'Thought free water on the surface lowers effective stress', msg:'Total stress also rises, so σ′ doesn’t change.'}]},
+    {type:'match', key:'sx2_eswt', title:'Water table moves',
+     prompt:'What happens to σ′ in the clay?', choices:['Increases','Decreases'],
+     items:[{t:'Water table lowered by pumping', ans:'Increases'},{t:'Water table rises after a storm', ans:'Decreases'},{t:'Artesian pressure builds below the clay', ans:'Decreases'}],
+     okMsg:'Right. Less pore pressure means more effective stress, and vice versa.', lab:'Misjudged how water table changes affect effective stress'}],
+   debrief:'Soil grains carry σ′; water carries u. Strength and settlement depend on σ′, which is why pumping causes settlement and floods weaken slopes.'},
+
+  // ===== Consolidation =====
+  {id:31, ch:'cons', art:'oedo', name:'Oedometer numbers', tag:'Calculation',
+   tagline:'m<sub>v</sub> and Taylor’s method',
+   brief:`A 4 m soft clay layer will take ${MV.ds} kPa from the new stand. The oedometer gives m<sub>v</sub> = ${MV.mv} m²/MN over that range. The 20 mm sample drained top and bottom and reached 90% consolidation in ${MV.t90} min.`,
+   facts:[[`${MV.mv} m²/MN`,'m<sub>v</sub>'],[`${MV.ds} kPa`,'Δσ′'],[`${MV.t90} min`,'t<sub>90</sub>']],
+   steps:[
+    {type:'num', key:'sx2_mvS', title:'Settlement', unit:'mm',
+     prompt:'What is the consolidation settlement of the layer?', eq:'S = m<sub>v</sub> Δσ′ H', answer:MV_S, rel:0.01,
+     traps:[{id:'sx2_mvSu', v:MV_S * 1000, lab:'Didn’t convert m²/MN to m²/kN in a settlement calculation', msg:'0.25 m²/MN = 0.00025 m²/kN.'}],
+     hint:'0.00025 × 80 × 4 m.'},
+    {type:'num', key:'sx2_mvcv', title:'Coefficient of consolidation', unit:'m²/year',
+     prompt:'What is c<sub>v</sub> in m²/year?', eq:'c<sub>v</sub> = 0.848 H<sub>d</sub>² / t<sub>90</sub>', answer:MV_cv, rel:0.01,
+     traps:[{id:'sx2_mvHd', v:MV_cv * 4, lab:'Used the full sample height as the drainage path for double drainage', msg:'With drainage top and bottom, H<sub>d</sub> is half the sample: 10 mm.'}],
+     hint:'0.848 × 10² / 9 mm²/min, then convert.'},
+    {type:'choice', key:'sx2_mvlab', title:'Lab to field',
+     prompt:'Why does the field layer take years when the sample took minutes?',
+     options:[{t:'Time goes with drainage path squared, and the field path is metres not millimetres', r:'ok', msg:'Right. 2 m versus 10 mm is 200 times, so 40 000 times longer.'},
+      {t:'Field clay is a different material', r:'bad', lab:'Thought lab and field consolidation differ by material', msg:'Same clay; the drainage path is what changes.'},
+      {t:'The oedometer squeezes harder', r:'bad', lab:'Thought load size sets consolidation time', msg:'Time depends on c<sub>v</sub> and H<sub>d</sub>², not the load.'}]}],
+   debrief:`Expect about ${fx(MV_S, 0)} mm of settlement with c<sub>v</sub> ≈ ${fx(MV_cv, 1)} m²/year. The drainage path squared controls time.`},
+
+  {id:32, ch:'cons', art:'time', name:'One year after opening', tag:'Calculation',
+   tagline:'Degree of consolidation',
+   brief:`A ${UC.H} m clay layer drains at top and bottom, with c<sub>v</sub> = ${UC.cv} m²/year. Its final settlement will be ${UC.Sf} mm. The club asks how much will have happened by the first anniversary.`,
+   facts:[[`${UC.H} m`,'clay, double drained'],[`${UC.cv} m²/yr`,'c<sub>v</sub>'],[`${UC.Sf} mm`,'final settlement']],
+   steps:[
+    {type:'num', key:'sx2_ucTv', title:'Time factor', unit:'(no units)',
+     prompt:'What is T<sub>v</sub> after 1 year?', eq:'T<sub>v</sub> = c<sub>v</sub> t / H<sub>d</sub>²', answer:UC_Tv, rel:0.01,
+     traps:[{id:'sx2_ucHd', v:UC.cv * UC.t / UC.H ** 2, lab:'Used the full layer thickness as the drainage path for double drainage', msg:'With drainage at both faces, H<sub>d</sub> = 3 m.'}],
+     hint:'2 × 1 / 3².'},
+    {type:'num', key:'sx2_ucU', title:'Degree of consolidation', unit:'%',
+     prompt:'What is the average degree of consolidation?', eq:'U = √(4T<sub>v</sub>/π) (for U < 60%)', answer:UC_U * 100, rel:0.01,
+     traps:[{id:'sx2_ucUT', v:UC_Tv * 100, lab:'Took the time factor as the degree of consolidation', msg:'Convert T<sub>v</sub> to U with the formula or chart.'}],
+     hint:'√(4 × 0.222 / π).'},
+    {type:'num', key:'sx2_ucS', title:'Settlement so far', unit:'mm',
+     prompt:'How much settlement after 1 year?', eq:'S<sub>t</sub> = U S<sub>f</sub>', answer:UC_U * UC.Sf, rel:0.01,
+     traps:[{id:'sx2_ucSrem', v:(1 - UC_U) * UC.Sf, lab:'Gave remaining settlement instead of settlement so far', msg:'U is the fraction already done.'}],
+     hint:'Multiply by 300 mm.'}],
+   debrief:`After a year about ${fx(UC_U * 100, 0)}% (${fx(UC_U * UC.Sf, 0)} mm) has happened. The rest comes more slowly.`},
+
+  {id:33, ch:'cons', art:'elog', name:'Clay history quiz', tag:'Concepts',
+   tagline:'NC, OC and creep',
+   brief:'Karim hands you old oedometer curves from the reclamation. He wants to check you can read a clay’s history.',
+   facts:[['OCR = σ′<sub>p</sub>/σ′<sub>0</sub>','overconsolidation ratio']],
+   steps:[
+    {type:'match', key:'sx2_chmatch', title:'Name the stage',
+     prompt:'Match each part of settlement.', choices:['Immediate','Primary consolidation','Secondary compression'],
+     items:[{t:'Happens as soon as the load goes on', ans:'Immediate'},{t:'Controlled by pore water draining out', ans:'Primary consolidation'},{t:'Slow creep after excess pore pressure is gone', ans:'Secondary compression'}],
+     okMsg:'Right. Immediate, then drainage-controlled, then creep.', lab:'Mixed up the stages of settlement'},
+    {type:'choice', key:'sx2_chdrain', title:'Halve the drainage path',
+     prompt:'Vertical drains halve the drainage path. Time to reach the same U becomes…',
+     options:[{t:'one quarter', r:'ok', msg:'Right. t ∝ H<sub>d</sub>².'},
+      {t:'one half', r:'bad', lab:'Thought consolidation time is proportional to drainage path', msg:'Time goes with the square of H<sub>d</sub>.'},
+      {t:'unchanged', r:'bad', lab:'Ignored drainage path in consolidation time', msg:'Shorter paths speed things up a lot.'}]},
+    {type:'multi', key:'sx2_choc', title:'Overconsolidated clay',
+     prompt:'Which statements are true for an overconsolidated clay?',
+     options:[{t:'It once carried more effective stress than it does now', ok:true},{t:'It settles less under loads below σ′<sub>p</sub>', ok:true},{t:'Its OCR is less than 1', ok:false, lab:'Thought OC clay has OCR below 1'},{t:'Recompression uses C<sub>r</sub>, not C<sub>c</sub>', ok:true}],
+     okMsg:'Right. Below the preconsolidation pressure, it is stiff.', missLab:'Missed facts about overconsolidated clay'}],
+   debrief:'Immediate, primary, then secondary. OC clays are stiff until you pass σ′<sub>p</sub>. Halving H<sub>d</sub> quarters the time.'},
+
+  // ===== Shear strength and bearing =====
+  {id:34, ch:'shear', art:'triax', name:'Unconfined compression', tag:'Calculation',
+   tagline:'Undrained strength of the clay',
+   brief:`An unconfined compression test on undisturbed clay fails at ${UCS.qu} kPa. The same clay, remoulded at the same water content, fails at ${UCS.qr} kPa.`,
+   facts:[[`${UCS.qu} kPa`,'q<sub>u</sub> undisturbed'],[`${UCS.qr} kPa`,'q<sub>u</sub> remoulded']],
+   steps:[
+    {type:'num', key:'sx2_ucsu', title:'Undrained strength', unit:'kPa',
+     prompt:'What is the undrained shear strength s<sub>u</sub>?', eq:'s<sub>u</sub> = q<sub>u</sub> / 2', answer:UCS.qu / 2, rel:0.01,
+     traps:[{id:'sx2_ucsuq', v:UCS.qu, lab:'Took unconfined strength as the shear strength', msg:'The Mohr circle radius is half of q<sub>u</sub>.'}],
+     hint:'Mohr circle through the origin.'},
+    {type:'num', key:'sx2_ucSt', title:'Sensitivity', unit:'(no units)',
+     prompt:'What is the sensitivity?', eq:'S<sub>t</sub> = q<sub>u,undisturbed</sub> / q<sub>u,remoulded</sub>', answer:UCS.qu / UCS.qr, rel:0.01,
+     traps:[{id:'sx2_ucStinv', v:UCS.qr / UCS.qu, lab:'Inverted the sensitivity ratio', msg:'Sensitivity is undisturbed over remoulded.'}],
+     hint:'120 / 30.'},
+    {type:'choice', key:'sx2_ucuse', title:'When to use s<sub>u</sub>',
+     prompt:'When should Karim design with s<sub>u</sub> rather than c′ and φ′?',
+     options:[{t:'Short-term loading of saturated clay, before pore pressures dissipate', r:'ok', msg:'Right. End of construction is usually the critical case for clay.'},
+      {t:'Long-term loading of sand', r:'bad', lab:'Used undrained strength for drained sand', msg:'Sands drain quickly; use φ′.'},
+      {t:'Never; s<sub>u</sub> is only a lab number', r:'bad', lab:'Dismissed undrained analysis', msg:'Undrained analysis is standard for fast loading on clay.'}]}],
+   debrief:`s<sub>u</sub> = ${UCS.qu / 2} kPa and S<sub>t</sub> = ${UCS.qu / UCS.qr}. A sensitive clay: keep disturbance low during piling.`},
+
+  {id:35, ch:'shear', art:'mohr', name:'Strength when pore pressure rises', tag:'Calculation',
+   tagline:'Mohr–Coulomb with effective stress',
+   brief:`The sand under the stands has c′ = ${MC.c} kPa and φ′ = ${MC.phi}°. On the critical plane, σ′ = ${MC.s} kPa. During an earthquake, pore pressure could rise by ${MC.du} kPa.`,
+   facts:[[`${MC.c} kPa`,'c′'],[`${MC.phi}°`,'φ′'],[`${MC.s} kPa`,'σ′ normal']],
+   steps:[
+    {type:'num', key:'sx2_mct', title:'Shear strength now', unit:'kPa',
+     prompt:'What is the shear strength on that plane?', eq:'τ<sub>f</sub> = c′ + σ′ tan φ′', answer:MC_t, rel:0.01,
+     traps:[{id:'sx2_mcsin', v:MC.c + MC.s * Math.sin(MC.phi * D2R), lab:'Used sin φ instead of tan φ in Mohr–Coulomb', msg:'τ<sub>f</sub> = c′ + σ′ tan φ′.'}],
+     hint:'tan 30° = 0.577.'},
+    {type:'num', key:'sx2_mct2', title:'During shaking', unit:'kPa',
+     prompt:'If pore pressure rises by 40 kPa, what is the strength?', eq:'τ<sub>f</sub> = c′ + (σ′ − Δu) tan φ′', answer:MC_t2, rel:0.01,
+     traps:[{id:'sx2_mcsame', v:MC_t, lab:'Ignored pore pressure rise in shear strength', msg:'Higher u means lower σ′ and lower strength.'},
+            {id:'sx2_mcc', v:MC_t - MC.du, lab:'Subtracted pore pressure from strength directly', msg:'Subtract Δu from σ′, then multiply by tan φ′.'}],
+     hint:'σ′ becomes 60 kPa.'},
+    {type:'choice', key:'sx2_mcliq', title:'Liquefaction',
+     prompt:'What happens if pore pressure rises until σ′ ≈ 0 in a clean sand (c′ = 0)?',
+     options:[{t:'It loses almost all strength and flows: liquefaction', r:'ok', msg:'Right. Loose saturated sands on reclaimed land are the classic case.'},
+      {t:'It becomes stronger as the water lubricates it', r:'bad', lab:'Thought pore water strengthens sand', msg:'Water reduces σ′, and with it strength.'},
+      {t:'Nothing, because φ′ hasn’t changed', r:'bad', lab:'Ignored effective stress in sand strength', msg:'φ′ is unchanged, but σ′ tan φ′ falls to zero.'}]}],
+   debrief:`Strength drops from ${fx(MC_t, 1)} to ${fx(MC_t2, 1)} kPa as u rises. On reclaimed sand, liquefaction is a real design case.`},
+
+  {id:36, ch:'shear', art:'x_wall', name:'The car park retaining wall', tag:'Calculation',
+   tagline:'Rankine active pressure',
+   brief:`The final job: a ${RW2.H} m retaining wall beside the stadium car park holds back dry sand fill with φ′ = ${RW2.phi}° and γ = ${RW2.g} kN/m³. The wall can move slightly away from the fill.`,
+   facts:[[`${RW2.H} m`,'wall height'],[`${RW2.phi}°`,'φ′'],[`${RW2.g} kN/m³`,'γ']],
+   steps:[
+    {type:'num', key:'sx2_rwKa', title:'Active coefficient', unit:'(no units)',
+     prompt:'What is Rankine’s K<sub>a</sub>?', eq:'K<sub>a</sub> = (1 − sin φ′)/(1 + sin φ′)', answer:RW2_Ka, rel:0.01,
+     traps:[{id:'sx2_rwKp', v:1 / RW2_Ka, lab:'Gave the passive coefficient instead of the active one', msg:'That is K<sub>p</sub>. Active is the smaller one.'}],
+     hint:'sin 30° = 0.5.'},
+    {type:'num', key:'sx2_rwPa', title:'Active thrust', unit:'kN/m',
+     prompt:'What is the total active thrust per metre of wall?', eq:'P<sub>a</sub> = ½ K<sub>a</sub> γ H²', answer:RW2_Pa, rel:0.01,
+     traps:[{id:'sx2_rwhalf', v:2 * RW2_Pa, lab:'Dropped the ½ in the triangular pressure resultant', msg:'Pressure grows from zero, so the thrust is the triangle’s area: ½ × base × height.'}],
+     hint:'½ × ⅓ × 18 × 16.'},
+    {type:'num', key:'sx2_rwz', title:'Where it acts', unit:'m',
+     prompt:'How high above the base does the thrust act?', eq:'z = H / 3', answer:RW2.H / 3, rel:0.01,
+     traps:[{id:'sx2_rwmid', v:RW2.H / 2, lab:'Placed a triangular pressure resultant at mid-height', msg:'A triangle’s centroid is a third of the way up from the wide end.'}],
+     hint:'Triangular pressure.'}],
+   debrief:`The wall takes ${fx(RW2_Pa, 0)} kN/m at ${fx(RW2.H / 3)} m above the base. The stadium is ready, and so is your geotechnical toolkit.`}
+);
+
+Object.assign(ART, {
+  x_sieve(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Grading curve with D10, D30 and D60 marked">
+    <line x1="40" y1="130" x2="340" y2="130" stroke="var(--line)" stroke-width="2"/><line x1="40" y1="130" x2="40" y2="10" stroke="var(--line)" stroke-width="2"/>
+    <path d="M60 128 C120 126 150 110 190 70 S260 16 330 12" fill="none" stroke="var(--hot)" stroke-width="3"/>
+    ${[[112, 118, 'D10'], [170, 94, 'D30'], [222, 58, 'D60']].map(([x, y, t]) => `<line x1="${x}" y1="${y}" x2="${x}" y2="130" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="${x - 12}" y="146" class="svgmuted">${t}</text>`).join('')}
+    <text x="44" y="20" class="svgmuted">% passing</text></svg>`; },
+  x_cone(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Sand cone apparatus over a test hole">
+    <line x1="20" y1="90" x2="340" y2="90" stroke="var(--ink)" stroke-width="3"/><path d="M150 90 q30 50 60 0" fill="var(--hot-soft)" stroke="var(--hot)"/>
+    <polygon points="150,86 210,86 186,60 174,60" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><rect x="160" y="14" width="40" height="46" rx="6" fill="var(--cold-soft)" stroke="var(--cold)"/>
+    <text x="210" y="40" class="svgmuted">calibrated sand</text><text x="216" y="124" class="svgmuted">test hole</text></svg>`; },
+  x_falling(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Falling-head permeameter with standpipe">
+    <rect x="150" y="80" width="60" height="50" fill="var(--hot-soft)" stroke="var(--ink)" stroke-width="2"/>${dots(154, 84, 52, 42, 16)}
+    <rect x="174" y="10" width="12" height="70" fill="none" stroke="var(--ink)" stroke-width="2"/><rect x="176" y="30" width="8" height="50" fill="var(--cold-soft)"/>
+    ${arrow(230, 30, 230, 60, 'var(--cold)', 2)}<text x="238" y="30" class="svgmuted">h₁</text><text x="238" y="66" class="svgmuted">h₂</text></svg>`; },
+  x_layers(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Three soil layers with different permeabilities">
+    <rect x="30" y="10" width="300" height="40" fill="var(--hot-soft)" stroke="var(--ink)"/><text x="40" y="34" class="svgmuted">sand</text>
+    <rect x="30" y="50" width="300" height="20" fill="var(--line)" stroke="var(--ink)"/><text x="40" y="64" class="svgmuted">silty clay</text>
+    <rect x="30" y="70" width="300" height="60" fill="var(--bg)" stroke="var(--ink)"/>${dots(34, 74, 292, 52, 30)}<text x="40" y="104" class="svgmuted">silty sand</text>
+    ${arrow(240, 30, 320, 30, 'var(--cold)', 2)}${arrow(290, 14, 290, 126, 'var(--cold)', 2)}<text x="250" y="144" class="svgmuted">k_h vs k_v</text></svg>`; },
+  x_cap(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Soil profile with a capillary zone above the water table">
+    <rect x="40" y="10" width="200" height="60" fill="var(--hot-soft)"/><text x="50" y="40" class="svgmuted">dry sand</text>
+    <rect x="40" y="70" width="200" height="30" fill="var(--cold-soft)" opacity="0.6"/><text x="50" y="90" class="svgmuted">capillary zone</text>
+    <rect x="40" y="100" width="200" height="40" fill="var(--cold-soft)"/><line x1="40" y1="100" x2="240" y2="100" stroke="var(--cold)" stroke-width="2"/>
+    <text x="250" y="104" class="svgmuted">water table</text><text x="250" y="74" class="svgmuted">u &lt; 0 here</text></svg>`; },
+  x_wall(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Retaining wall with triangular active pressure">
+    <rect x="120" y="14" width="20" height="120" fill="var(--line)" stroke="var(--ink)"/><rect x="100" y="130" width="80" height="12" fill="var(--line)" stroke="var(--ink)"/>
+    <rect x="140" y="14" width="200" height="120" fill="var(--hot-soft)"/>${dots(150, 20, 180, 108, 40)}
+    <polygon points="118,14 118,134 70,134" fill="var(--cold-soft)" stroke="var(--cold)"/>${arrow(60, 94, 116, 94, 'var(--hot)', 3)}
+    <text x="20" y="88" class="svgmuted">P_a at H/3</text></svg>`; }
+});
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).
