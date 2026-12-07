@@ -226,7 +226,6 @@ function renderProfile(){
 function renderCourses(){
   view='courses'; S=null;
   const list=Object.values(window.COURSES||{});
-  const soon=['Water & wastewater treatment','Hydraulics','Geotechnical engineering','Structural analysis','Transportation engineering'];
   app.innerHTML = header() + `
   ${installBanner()}
   <h2 class="sectitle">Choose a course</h2>
@@ -234,7 +233,6 @@ function renderCourses(){
     ${list.map(c=>{ const st=store.get('stars-'+c.id,{})||{}; const got=Object.values(st).reduce((a,b)=>a+b,0);
       return `<button class="course" data-c="${c.id}" type="button"><span class="eyebrow">${esc(c.field)}</span><h3>${esc(c.title)}</h3><p>${esc(c.blurb)}</p>
         <span class="row coursemeta"><span>${c.chapters.length} chapters · ${c.levels.length} levels</span><span>${starStr(1,1)} ${got} / ${c.levels.length*3}</span></span></button>`; }).join('')}
-    ${soon.map(t=>`<div class="course soon" aria-disabled="true"><span class="eyebrow">Coming soon</span><h3>${t}</h3></div>`).join('')}
   </div>${footer()}`;
   wireHeader(); wireInstall();
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ if(openCourse(b.dataset.c)) renderChapters(); });
