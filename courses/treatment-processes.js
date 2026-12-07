@@ -736,6 +736,285 @@ const ART = {
     <rect x="20" y="70" width="14" height="60" rx="7" fill="none" stroke="var(--ink)"/><rect x="23" y="104" width="8" height="24" fill="var(--cold)"/><text x="14" y="146" class="svgtext">16 °C</text></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+{
+// ---- Extra levels (25–36): bring every chapter to six levels ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const EC = {ec:1200, k:0.65, sal:35, rho:1.025};
+const RS = {r:[0.6, 0.8, 0.9]};
+const RS_left = RS.r.reduce((p, r) => p * (1 - r), 1);
+const TR = {t10:18, hrt:40, C:1.2};
+const TR_bf = TR.t10 / TR.hrt;
+const WO = {V:200, Q:50, C0:20, C:2};
+const WO_t = WO.V / WO.Q, WO_T = WO_t * Math.log(WO.C0 / WO.C);
+const SL = {Q:15000, R:0.5, X:3000, A:1200};
+const SL_slr = SL.Q * (1 + SL.R) * SL.X / 1000 / SL.A;
+const UF = {h:30, v:10, bw:6};
+const UF_V = UF.h * UF.v, UF_e = (UF_V - UF.bw) / UF_V;
+const GAC = {V:40, Q:400, kg:20000, vol:1.2e6};
+const IX = {cap:50, V:2, hard:250};
+const IX_kg = IX.cap * IX.V, IX_m3 = IX_kg * 1000 / IX.hard;
+const OS = {g:35, MW:58.44, T:298};
+const OS_M = OS.g / OS.MW, OS_pi = 2 * OS_M * 0.08314 * OS.T;
+const UV = {I:10, t:4, need:12, I2:3};
+const PX = {Y:0.6, Q:15000, dS:190, kd:0.06, srt:10};
+const PX_g = PX.Y * PX.Q * PX.dS / 1000, PX_net = PX_g / (1 + PX.kd * PX.srt);
+const NI = {Q:15000, N:30};
+const NI_kg = NI.Q * NI.N / 1000;
+
+LEVELS.push(
+  // ===== Units and water quality =====
+  {id:25, ch:'basics', art:'beaker', name:'Salty, brackish or fresh?', tag:'Lab',
+   tagline:'Conductivity and salinity',
+   brief:`A groundwater well reads an electrical conductivity of ${EC.ec} µS/cm. Use TDS ≈ ${EC.k} × EC. Khalid also wants seawater’s ${EC.sal} g/kg salinity in mg/L (density ${EC.rho} kg/L).`,
+   facts:[[`${EC.ec} µS/cm`,'well EC'],[`${EC.k}`,'TDS/EC factor'],[`${EC.sal} g/kg`,'seawater salinity']],
+   steps:[
+    {type:'num', key:'tp2_ecT', title:'Well TDS', unit:'mg/L',
+     prompt:'Estimate the TDS of the well water.', eq:'TDS ≈ 0.65 × EC', answer:EC.k * EC.ec, rel:0.01,
+     traps:[{id:'tp2_ecTd', v:EC.ec / EC.k, lab:'Divided by the conversion factor instead of multiplying', msg:'TDS (mg/L) is a bit less than EC (µS/cm).'}],
+     hint:'0.65 × 1200.'},
+    {type:'num', key:'tp2_ecS', title:'Seawater TDS', unit:'mg/L',
+     prompt:'What is the seawater salinity in mg/L?', eq:'mg/L = g/kg × 1000 × density', answer:EC.sal * 1000 * EC.rho, rel:0.01,
+     traps:[{id:'tp2_ecSn', v:EC.sal * 1000, lab:'Ignored seawater density converting g/kg to mg/L', msg:'A litre of seawater weighs 1.025 kg.'}],
+     hint:'35 × 1000 × 1.025.'},
+    {type:'choice', key:'tp2_eccls', title:'Classify the well',
+     prompt:'How would you classify the well water?',
+     options:[{t:'Fresh (under about 1000 mg/L)', r:'ok', msg:'Right, though near the upper end of good taste.'},
+      {t:'Brackish', r:'bad', lab:'Misclassified water by TDS', msg:'Brackish starts around 1000 mg/L.'},
+      {t:'Seawater', r:'bad', lab:'Misclassified water by TDS', msg:'Seawater is about 35 000 mg/L.'}]}],
+   debrief:`The well has about ${fmt(EC.k * EC.ec)} mg/L TDS; seawater about ${fmt(EC.sal * 1000 * EC.rho)} mg/L. Conductivity is the quick field check.`},
+
+  {id:26, ch:'basics', art:'dish', name:'Barriers in series', tag:'Calculation',
+   tagline:'Overall and log removal',
+   brief:`At the groundwater plant, particles pass three barriers: coagulation–settling removes ${RS.r[0] * 100}%, filtration ${RS.r[1] * 100}% of what is left, and a cartridge filter ${RS.r[2] * 100}% of what remains.`,
+   facts:RS.r.map((r, k) => [`${r * 100}%`, `barrier ${k + 1}`]),
+   steps:[
+    {type:'num', key:'tp2_rsO', title:'Overall removal', unit:'%',
+     prompt:'What is the overall removal?', eq:'1 − Π(1 − r<sub>i</sub>)', answer:(1 - RS_left) * 100, rel:0.001,
+     traps:[{id:'tp2_rsavg', v:RS.r.reduce((a, b) => a + b, 0) / 3 * 100, lab:'Averaged removal efficiencies in series', msg:'In series, multiply the fractions left.'}],
+     hint:'0.4 × 0.2 × 0.1 is what passes.'},
+    {type:'num', key:'tp2_rsL', title:'Log removal', unit:'log',
+     prompt:'Express it as log removal.', eq:'log = −log₁₀(fraction left)', answer:-Math.log10(RS_left), rel:0.01,
+     traps:[{id:'tp2_rsln', v:-Math.log(RS_left), lab:'Used natural log for log removal', msg:'Log removal uses log₁₀.'}],
+     hint:'−log₁₀ 0.008.'},
+    {type:'choice', key:'tp2_rsorder', title:'Does order matter?',
+     prompt:'If the three barriers were rearranged, the overall removal would…',
+     options:[{t:'stay the same (in this simple model)', r:'ok', msg:'Right. Multiplication doesn’t care about order, though real plants put coarse removal first.'},
+      {t:'always rise', r:'bad', lab:'Thought reordering barriers changes ideal overall removal', msg:'The product of fractions is the same.'},
+      {t:'always fall', r:'bad', lab:'Thought reordering barriers changes ideal overall removal', msg:'The product is unchanged.'}]}],
+   debrief:`${fx((1 - RS_left) * 100, 1)}% overall, about ${fx(-Math.log10(RS_left), 1)} logs. Multiple barriers multiply.`},
+
+  // ===== Reactors =====
+  {id:27, ch:'react', art:'cstrpfr', name:'Tracer test on the contact tank', tag:'Field test',
+   tagline:'t₁₀ and baffling factor',
+   brief:`Khalid runs a tracer test on the chlorine contact tank. The hydraulic detention time is ${TR.hrt} min, but 10% of the tracer comes out by ${TR.t10} min. The free chlorine residual is ${TR.C} mg/L.`,
+   facts:[[`${TR.hrt} min`,'HRT'],[`${TR.t10} min`,'t₁₀'],[`${TR.C} mg/L`,'residual']],
+   steps:[
+    {type:'num', key:'tp2_trBF', title:'Baffling factor', unit:'(no units)',
+     prompt:'What is the baffling factor?', eq:'BF = t₁₀ / HRT', answer:TR_bf, abs:0.005,
+     traps:[{id:'tp2_trBFi', v:TR.hrt / TR.t10, abs:0.005, lab:'Inverted the baffling factor', msg:'BF = t₁₀/HRT, always below 1.'}],
+     hint:'18 / 40.'},
+    {type:'num', key:'tp2_trCT', title:'CT credit', unit:'mg·min/L',
+     prompt:'What CT credit does the tank earn?', eq:'CT = C × t₁₀', answer:TR.C * TR.t10, rel:0.01,
+     traps:[{id:'tp2_trCTh', v:TR.C * TR.hrt, lab:'Used HRT instead of t₁₀ for CT', msg:'Regulators use t₁₀, the time that 90% of water stays at least.'}],
+     hint:'1.2 × 18.'},
+    {type:'choice', key:'tp2_trfix', title:'Improve it',
+     prompt:'How could Khalid raise the baffling factor without a bigger tank?',
+     options:[{t:'Add baffles to make the flow more like plug flow', r:'ok', msg:'Right. Serpentine baffles can push BF to 0.7 or more.'},
+      {t:'Add more chlorine', r:'mid', lab:'Raised C instead of fixing short-circuiting', msg:'That raises CT, but not the baffling factor.'},
+      {t:'Increase the flow', r:'bad', lab:'Thought more flow improves hydraulics', msg:'More flow shortens contact time.'}]}],
+   debrief:`BF = ${fx(TR_bf)}, CT = ${fx(TR.C * TR.t10, 1)} mg·min/L. Short-circuiting costs CT; baffles buy it back.`},
+
+  {id:28, ch:'react', art:'eqtank', name:'Flushing the tank', tag:'Calculation',
+   tagline:'Unsteady CSTR washout',
+   brief:`A ${WO.V} m³ mixed tank got contaminated to ${WO.C0} mg/L. Clean water now flows through at ${WO.Q} m³/h. Khalid needs it below ${WO.C} mg/L before returning it to service.`,
+   facts:[[`${WO.V} m³`,'volume'],[`${WO.Q} m³/h`,'flow'],[`${WO.C0} → ${WO.C} mg/L`,'target']],
+   steps:[
+    {type:'num', key:'tp2_woT', title:'Detention time', unit:'h',
+     prompt:'What is the hydraulic detention time?', eq:'τ = V/Q', answer:WO_t, rel:0.01,
+     traps:[{id:'tp2_woTi', v:WO.Q / WO.V, lab:'Inverted the detention time', msg:'τ = V/Q.'}],
+     hint:'200 / 50.'},
+    {type:'num', key:'tp2_wot', title:'Flushing time', unit:'h',
+     prompt:'How long until the concentration falls to 2 mg/L?', eq:'C = C₀ e<sup>−t/τ</sup>', answer:WO_T, rel:0.01,
+     traps:[{id:'tp2_wolin', v:WO_t * (1 - WO.C / WO.C0), lab:'Assumed linear washout of a mixed tank', msg:'A mixed tank washes out exponentially.'},
+            {id:'tp2_woone', v:WO_t, lab:'Assumed one detention time flushes the tank', msg:'After one τ, 37% is still there.'}],
+     hint:'τ × ln 10.'},
+    {type:'choice', key:'tp2_wofast', title:'Faster',
+     prompt:'Which would cut flushing time most?',
+     options:[{t:'Drain it and refill instead of flushing through', r:'ok', msg:'Right. Draining removes the contaminated volume at once.'},
+      {t:'Turn off the mixer', r:'mid', lab:'Thought stopping mixing always speeds flushing', msg:'It might create plug flow, but dead zones can make it worse.'},
+      {t:'Halve the flow', r:'bad', lab:'Thought less flow speeds flushing', msg:'Less flow doubles τ.'}]}],
+   debrief:`τ = ${WO_t} h and it takes ${fx(WO_T, 1)} h to flush. Mixed tanks dilute slowly, so drain when you can.`},
+
+  // ===== Settling and filtration =====
+  {id:29, ch:'phys', art:'clarifier', name:'Secondary clarifier loading', tag:'Calculation',
+   tagline:'Solids loading rate',
+   brief:`The wastewater plant’s secondary clarifiers have ${fmt(SL.A)} m² of surface. Flow is ${fmt(SL.Q)} m³/d with return ratio ${SL.R}, and the MLSS is ${fmt(SL.X)} mg/L.`,
+   facts:[[`${fmt(SL.A)} m²`,'area'],[`${fmt(SL.Q)} m³/d`,'Q'],[`${SL.R}`,'R'],[`${fmt(SL.X)} mg/L`,'MLSS']],
+   steps:[
+    {type:'num', key:'tp2_slQ', title:'Flow into the clarifier', unit:'m³/d',
+     prompt:'What flow enters the clarifiers (forward plus return)?', eq:'Q + Q<sub>r</sub> = Q (1 + R)', answer:SL.Q * (1 + SL.R), rel:0.01,
+     traps:[{id:'tp2_slQf', v:SL.Q, lab:'Left the return flow out of the clarifier inflow', msg:'Return sludge passes through the clarifier too.'}],
+     hint:'15 000 × 1.5.'},
+    {type:'num', key:'tp2_slS', title:'Solids loading rate', unit:'kg/m²·d',
+     prompt:'What is the solids loading rate?', eq:'SLR = (Q + Q<sub>r</sub>) X / A', answer:SL_slr, rel:0.01,
+     traps:[{id:'tp2_slSf', v:SL.Q * SL.X / 1000 / SL.A, lab:'Used forward flow only for solids loading', msg:'Use Q + Q<sub>r</sub>.'}],
+     hint:'22 500 × 3 / 1200.'},
+    {type:'choice', key:'tp2_slok', title:'Within limits?',
+     prompt:'Typical average design limits are around 100–150 kg/m²·d. What do you conclude?',
+     options:[{t:'Comfortably within limits', r:'ok', msg:'Right. There is room for growth.'},
+      {t:'Overloaded', r:'bad', lab:'Misjudged a solids loading check', msg:'56 is well below 100–150.'},
+      {t:'Can’t tell without the overflow rate', r:'mid', lab:'Thought solids loading needs the overflow rate', msg:'Both are checked, but this one passes on its own.'}]}],
+   debrief:`${fx(SL_slr, 0)} kg/m²·d, well within typical limits. Remember the return flow in clarifier loading.`},
+
+  {id:30, ch:'phys', art:'filter', name:'Is the filter earning its keep?', tag:'Calculation',
+   tagline:'Unit filter run volume',
+   brief:`A groundwater plant filter runs ${UF.h} h at ${UF.v} m/h between backwashes. Each backwash uses ${UF.bw} m³ of water per m² of filter.`,
+   facts:[[`${UF.h} h`,'run length'],[`${UF.v} m/h`,'rate'],[`${UF.bw} m³/m²`,'backwash']],
+   steps:[
+    {type:'num', key:'tp2_ufV', title:'Unit filter run volume', unit:'m³/m²',
+     prompt:'What is the UFRV?', eq:'UFRV = rate × run time', answer:UF_V, rel:0.01,
+     traps:[{id:'tp2_ufVd', v:UF.v * UF.h / 24, lab:'Mixed hours and days in UFRV', msg:'Rate in m/h × run in h.'}],
+     hint:'10 × 30.'},
+    {type:'num', key:'tp2_ufE', title:'Production efficiency', unit:'%',
+     prompt:'What share of filtered water is net production?', eq:'(UFRV − backwash)/UFRV', answer:UF_e * 100, rel:0.005,
+     traps:[{id:'tp2_ufEb', v:UF.bw / UF_V * 100, lab:'Gave the backwash share instead of net production', msg:'Net = (300 − 6)/300.'}],
+     hint:'294 / 300.'},
+    {type:'choice', key:'tp2_ufmin', title:'Rule of thumb',
+     prompt:'A common guide is UFRV above about 200 m³/m². What if runs shorten to 10 h?',
+     options:[{t:'UFRV drops to 100; investigate pretreatment or media', r:'ok', msg:'Right. Efficiency falls and backwash costs climb.'},
+      {t:'Fine, shorter runs are always better', r:'bad', lab:'Thought shorter filter runs are better', msg:'They waste backwash water.'},
+      {t:'Raise the filtration rate to compensate', r:'bad', lab:'Raised filter rate to fix short runs', msg:'That usually shortens runs further.'}]}],
+   debrief:`UFRV ${UF_V} m³/m² with ${fx(UF_e * 100, 0)}% net production. Watch UFRV to catch problems early.`},
+
+  // ===== Chemistry =====
+  {id:31, ch:'chem', art:'carbon', name:'Size the carbon contactor', tag:'Design',
+   tagline:'EBCT and carbon usage',
+   brief:`A granular activated carbon contactor holds ${GAC.V} m³ of carbon (${fmt(GAC.kg)} kg) and treats ${GAC.Q} m³/h. It treats about ${fmt(GAC.vol)} m³ before breakthrough.`,
+   facts:[[`${GAC.V} m³`,'bed volume'],[`${GAC.Q} m³/h`,'flow'],[`${fmt(GAC.vol)} m³`,'to breakthrough']],
+   steps:[
+    {type:'num', key:'tp2_gacE', title:'Empty bed contact time', unit:'min',
+     prompt:'What is the EBCT?', eq:'EBCT = V / Q', answer:GAC.V / GAC.Q * 60, rel:0.01,
+     traps:[{id:'tp2_gacEh', v:GAC.V / GAC.Q, lab:'Left EBCT in hours', msg:'Multiply hours by 60.'}],
+     hint:'40/400 h.'},
+    {type:'num', key:'tp2_gacU', title:'Carbon usage rate', unit:'g/m³',
+     prompt:'What is the carbon usage rate?', eq:'CUR = mass of carbon / volume treated', answer:GAC.kg * 1000 / GAC.vol, rel:0.01,
+     traps:[{id:'tp2_gacUk', v:GAC.kg / GAC.vol, lab:'Left the carbon usage in kg/m³', msg:'Multiply by 1000 for g/m³.'}],
+     hint:'20 000 kg / 1.2 × 10⁶ m³.'},
+    {type:'choice', key:'tp2_gaclead', title:'Two columns',
+     prompt:'Why run two GAC columns in series (lead–lag)?',
+     options:[{t:'The lead can be used to full exhaustion while the lag protects the effluent', r:'ok', msg:'Right. Better carbon use with no breakthrough risk.'},
+      {t:'Carbon only works in pairs', r:'bad', lab:'Thought GAC needs two columns to work', msg:'One works; two use carbon better.'},
+      {t:'To double the flow', r:'bad', lab:'Confused series with parallel columns', msg:'Series doesn’t add capacity, it adds polish.'}]}],
+   debrief:`EBCT ${fx(GAC.V / GAC.Q * 60, 0)} min, carbon use ${fx(GAC.kg * 1000 / GAC.vol, 1)} g/m³. Lead–lag gets the most from every kilogram.`},
+
+  {id:32, ch:'chem', art:'hardness', name:'Ion exchange softener', tag:'Calculation',
+   tagline:'Capacity and run length',
+   brief:`A small softener for the staff building has ${IX.V} m³ of resin with an exchange capacity of ${IX.cap} kg hardness (as CaCO₃) per m³. The well water has ${IX.hard} mg/L hardness as CaCO₃.`,
+   facts:[[`${IX.V} m³`,'resin'],[`${IX.cap} kg/m³`,'capacity'],[`${IX.hard} mg/L`,'hardness']],
+   steps:[
+    {type:'num', key:'tp2_ixK', title:'Total capacity', unit:'kg as CaCO₃',
+     prompt:'How much hardness can the bed remove per cycle?', eq:'capacity × volume', answer:IX_kg, rel:0.01,
+     traps:[{id:'tp2_ixKd', v:IX.cap / IX.V, lab:'Divided capacity by resin volume', msg:'Multiply: 50 kg/m³ × 2 m³.'}],
+     hint:'50 × 2.'},
+    {type:'num', key:'tp2_ixV', title:'Water per cycle', unit:'m³',
+     prompt:'How much water can it soften before regeneration?', eq:'V = capacity / hardness', answer:IX_m3, rel:0.01,
+     traps:[{id:'tp2_ixVu', v:IX_kg / IX.hard, lab:'Didn’t convert kg to g when dividing by mg/L', msg:'mg/L = g/m³, so use 100 000 g.'}],
+     hint:'100 000 g / 250 g/m³.'},
+    {type:'choice', key:'tp2_ixregen', title:'Regeneration',
+     prompt:'How is a sodium-form softener regenerated?',
+     options:[{t:'With concentrated salt brine (NaCl)', r:'ok', msg:'Right. The brine waste is then a disposal issue on the coast.'},
+      {t:'With chlorine', r:'bad', lab:'Thought chlorine regenerates ion exchange resin', msg:'Chlorine damages resin.'},
+      {t:'It never needs regeneration', r:'bad', lab:'Thought ion exchange resin never exhausts', msg:'Capacity is finite: 400 m³ here.'}]}],
+   debrief:`${IX_kg} kg capacity softens ${fmt(IX_m3)} m³ per cycle. Then it needs brine regeneration.`},
+
+  // ===== Desalination and disinfection =====
+  {id:33, ch:'desdis', art:'ro', name:'How hard does RO have to push?', tag:'Calculation',
+   tagline:'Osmotic pressure',
+   brief:`Treat seawater as ${OS.g} g/L of NaCl (${OS.MW} g/mol) at ${OS.T} K. NaCl splits into two ions.`,
+   facts:[[`${OS.g} g/L`,'NaCl'],[`${OS.MW} g/mol`,'molar mass'],[`${OS.T} K`,'temperature']],
+   steps:[
+    {type:'num', key:'tp2_osM', title:'Molarity', unit:'mol/L',
+     prompt:'What is the NaCl molarity?', eq:'M = (g/L) / MW', answer:OS_M, rel:0.01,
+     traps:[{id:'tp2_osMi', v:2 * OS_M, lab:'Doubled molarity for dissociation too early', msg:'Molarity of NaCl first; the van ’t Hoff factor comes next.'}],
+     hint:'35 / 58.44.'},
+    {type:'num', key:'tp2_osP', title:'Osmotic pressure', unit:'bar',
+     prompt:'What is the osmotic pressure?', eq:'π = i M R T, R = 0.08314 L·bar/(mol·K)', answer:OS_pi, rel:0.01,
+     traps:[{id:'tp2_osPi', v:OS_pi / 2, lab:'Forgot the van ’t Hoff factor for NaCl', msg:'NaCl gives two ions: i = 2.'},
+            {id:'tp2_osPC', v:2 * OS_M * 0.08314 * 25, lab:'Used °C instead of kelvin', msg:'Use T in kelvin.'}],
+     hint:'2 × 0.599 × 0.08314 × 298.'},
+    {type:'choice', key:'tp2_osfeed', title:'Feed pressure',
+     prompt:'RO plants feed seawater at 55–70 bar. Why so much more than π?',
+     options:[{t:'Brine gets saltier along the membrane and flux needs net driving pressure', r:'ok', msg:'Right. Osmotic pressure rises toward the brine end.'},
+      {t:'To push water through the pipes', r:'mid', lab:'Attributed RO pressure to pipe friction', msg:'Pipe losses are small; osmotic effects dominate.'},
+      {t:'To kill bacteria', r:'bad', lab:'Thought RO pressure is for disinfection', msg:'Pressure drives separation, not disinfection.'}]}],
+   debrief:`π ≈ ${fx(OS_pi, 1)} bar for seawater. RO must beat that, plus the rise toward the brine end.`},
+
+  {id:34, ch:'desdis', art:'logs', name:'UV for the groundwater', tag:'Calculation',
+   tagline:'Dose = intensity × time',
+   brief:`A UV reactor gives an average intensity of ${UV.I} mW/cm² with ${UV.t} s exposure. Khalid’s target dose for 3-log Cryptosporidium is ${UV.need} mJ/cm².`,
+   facts:[[`${UV.I} mW/cm²`,'intensity'],[`${UV.t} s`,'exposure'],[`${UV.need} mJ/cm²`,'target']],
+   steps:[
+    {type:'num', key:'tp2_uvD', title:'UV dose', unit:'mJ/cm²',
+     prompt:'What dose does the reactor deliver?', eq:'D = I × t', answer:UV.I * UV.t, rel:0.01,
+     traps:[{id:'tp2_uvDd', v:UV.I / UV.t, lab:'Divided intensity by time for UV dose', msg:'Dose = intensity × time.'}],
+     hint:'10 × 4.'},
+    {type:'num', key:'tp2_uvt', title:'Time with dirty lamps', unit:'s',
+     prompt:`If lamp fouling drops intensity to ${UV.I2} mW/cm², what exposure gives the ${UV.need} mJ/cm² target?`, eq:'t = D / I', answer:UV.need / UV.I2, rel:0.01,
+     traps:[{id:'tp2_uvtx', v:UV.need * UV.I2, lab:'Multiplied dose by intensity for time', msg:'t = D/I.'}],
+     hint:'12 / 3.'},
+    {type:'choice', key:'tp2_uvres', title:'After UV',
+     prompt:'What must still follow UV before water enters the network?',
+     options:[{t:'A chlorine or chloramine residual', r:'ok', msg:'Right. UV leaves no residual.'},
+      {t:'Nothing; UV is enough', r:'bad', lab:'Thought UV gives network protection', msg:'UV has no residual to protect the pipes.'},
+      {t:'A second UV reactor', r:'bad', lab:'Thought more UV gives a residual', msg:'Still no residual.'}]}],
+   debrief:`${UV.I * UV.t} mJ/cm² clean, but fouled lamps need ${fx(UV.need / UV.I2, 0)} s. Keep sleeves clean and add a chlorine residual.`},
+
+  // ===== Biological =====
+  {id:35, ch:'bio', art:'aeration', name:'How much sludge will we waste?', tag:'Calculation',
+   tagline:'Yield and decay',
+   brief:`The aeration basin removes ${PX.dS} mg/L BOD from ${fmt(PX.Q)} m³/d. Yield Y = ${PX.Y} kg VSS/kg BOD, decay k<sub>d</sub> = ${PX.kd} /d, and SRT = ${PX.srt} d.`,
+   facts:[[`${PX.dS} mg/L`,'BOD removed'],[`${PX.Y}`,'Y'],[`${PX.kd} /d`,'k<sub>d</sub>'],[`${PX.srt} d`,'SRT']],
+   steps:[
+    {type:'num', key:'tp2_pxG', title:'Gross growth', unit:'kg VSS/d',
+     prompt:'What is the gross biomass growth?', eq:'Y Q ΔS', answer:PX_g, rel:0.01,
+     traps:[{id:'tp2_pxGB', v:PX.Q * PX.dS / 1000, lab:'Left out the yield', msg:'Only part of the BOD becomes cells: × Y.'}],
+     hint:'0.6 × 15 000 × 0.19.'},
+    {type:'num', key:'tp2_pxN', title:'Net sludge production', unit:'kg VSS/d',
+     prompt:'What is the net biomass production?', eq:'P<sub>x</sub> = Y Q ΔS / (1 + k<sub>d</sub> SRT)', answer:PX_net, rel:0.01,
+     traps:[{id:'tp2_pxNg', v:PX_g, lab:'Ignored endogenous decay', msg:'Divide by 1 + k<sub>d</sub> SRT.'},
+            {id:'tp2_pxNm', v:PX_g * (1 - PX.kd * PX.srt), lab:'Subtracted decay instead of dividing', msg:'The formula divides by (1 + k<sub>d</sub>SRT).'}],
+     hint:'1710 / 1.6.'},
+    {type:'choice', key:'tp2_pxsrt', title:'Longer SRT',
+     prompt:'If Khalid raises the SRT to 20 days, sludge production…',
+     options:[{t:'falls, because more biomass decays', r:'ok', msg:'Right, at the cost of more aeration.'},
+      {t:'rises', r:'bad', lab:'Thought longer SRT increases sludge production', msg:'Older sludge has more decay.'},
+      {t:'is unchanged', r:'bad', lab:'Ignored SRT in sludge production', msg:'SRT is in the denominator.'}]}],
+   debrief:`About ${fmt(PX_net)} kg VSS/d to waste. Longer SRT means less sludge but more air.`},
+
+  {id:36, ch:'bio', art:'trickling', name:'Ammonia limits arrive', tag:'Calculation',
+   tagline:'Nitrification oxygen and alkalinity',
+   brief:`New permit: ammonia must go. The plant must nitrify ${NI.N} mg/L of ammonia-N on ${fmt(NI.Q)} m³/d. Nitrification uses 4.57 g O₂ and 7.14 g alkalinity (as CaCO₃) per g N.`,
+   facts:[[`${NI.N} mg/L`,'NH₄-N to oxidise'],[`${fmt(NI.Q)} m³/d`,'flow']],
+   steps:[
+    {type:'num', key:'tp2_niN', title:'Nitrogen load', unit:'kg N/d',
+     prompt:'How much ammonia-N is oxidised each day?', eq:'Q × N / 1000', answer:NI_kg, rel:0.01,
+     traps:[{id:'tp2_niNg', v:NI.Q * NI.N, lab:'Didn’t convert g to kg', msg:'Divide by 1000.'}],
+     hint:'15 000 × 30 / 1000.'},
+    {type:'num', key:'tp2_niO', title:'Extra oxygen', unit:'kg O₂/d',
+     prompt:'How much extra oxygen does nitrification need?', eq:'4.57 × N', answer:4.57 * NI_kg, rel:0.01,
+     traps:[{id:'tp2_niO32', v:3.43 * NI_kg, lab:'Used only the first nitrification step’s oxygen', msg:'Ammonia to nitrite to nitrate together need 4.57 g/g.'}],
+     hint:'4.57 × 450.'},
+    {type:'num', key:'tp2_niA', title:'Alkalinity consumed', unit:'kg CaCO₃/d',
+     prompt:'How much alkalinity is consumed?', eq:'7.14 × N', answer:7.14 * NI_kg, rel:0.01,
+     traps:[{id:'tp2_niA0', v:4.57 * NI_kg, lab:'Used the oxygen factor for alkalinity', msg:'Alkalinity uses 7.14 g CaCO₃ per g N.'}],
+     hint:'7.14 × 450.'}],
+   debrief:`Nitrifying ${NI_kg} kg N/d takes ${fmt(4.57 * NI_kg)} kg O₂ and ${fmt(7.14 * NI_kg)} kg alkalinity a day. Check alkalinity, or the pH will crash.`}
+);
+// Keep each chapter’s levels together, with the winter finale last.
+{ const order = CHAPTERS.map(c => c.id); LEVELS.sort((a, b) => order.indexOf(a.ch) - order.indexOf(b.ch) || (a.id === 24) - (b.id === 24)); }
+}
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).
