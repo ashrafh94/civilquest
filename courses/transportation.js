@@ -549,6 +549,404 @@ const ART = {
     ${L.map(([n, c, o, h]) => { const s = `<rect x="40" y="${y}" width="220" height="${h}" fill="${c}" opacity="${o}"/><text x="270" y="${y + h / 2 + 4}" class="svgmuted">${n}</text>`; y += h; return s; }).join('')}</svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+{
+// ---- Extra levels (19–36): three more per chapter ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const HW = {q:1800, k:30};
+const GS = {v1:80, k1:20, v2:40, k2:60};
+const GS_b = (GS.v1 - GS.v2) / (GS.k2 - GS.k1), GS_vf = GS.v1 + GS_b * GS.k1, GS_kj = GS_vf / GS_b, GS_q = GS_vf * GS_kj / 4;
+const SD = {V:90, t:2.5, f:0.35, G:0.04};
+const SD_r = 0.278 * SD.V * SD.t, SD_b = SD.V ** 2 / (254 * (SD.f - SD.G)), SD_bl = SD.V ** 2 / (254 * SD.f);
+const SPD = [52, 55, 58, 60, 61, 63, 64, 66, 70, 75];
+const SPD_m = SPD.reduce((a, b) => a + b, 0) / SPD.length, SPD_s = Math.sqrt(SPD.reduce((s, x) => s + (x - SPD_m) ** 2, 0) / (SPD.length - 1));
+const PED = {W:18, Sp:1.2, N:10};
+const PED_w = PED.W / PED.Sp, PED_G = 3.2 + PED_w + 0.27 * PED.N;
+const UD = {C:90, g:40, X:0.8};
+const UD_gC = UD.g / UD.C, UD_d = 0.5 * UD.C * (1 - UD_gC) ** 2 / (1 - Math.min(1, UD.X) * UD_gC);
+const LC = {D:3000, c1:1800, T:1, c2:4000};
+const LC_Q = (LC.D - LC.c1) * LC.T, LC_tc = LC_Q / (LC.c2 - LC.D), LC_del = 0.5 * LC_Q * (LC.T + LC_tc);
+const DH = {AADT:40000, K:0.10, D:0.6, PHF:0.92, fHV:0.95, cap:1800};
+const DH_v = DH.AADT * DH.K * DH.D, DH_vp = DH_v / (DH.PHF * DH.fHV);
+const MQ = {lam:300, mu:360};
+const MQ_r = MQ.lam / MQ.mu, MQ_Lq = MQ_r ** 2 / (1 - MQ_r), MQ_Wq = MQ_Lq / MQ.lam * 3600;
+const RM = {V:100, e:0.08, f:0.12, R2:300};
+const RM_R = RM.V ** 2 / (127 * (RM.e + RM.f)), RM_V = Math.sqrt(127 * (RM.e + RM.f) * RM.R2);
+const RO = {w:3.6, n:1, e:8, d:0.5, nc:2};
+const RO_L = RO.w * RO.n * RO.e / RO.d, RO_t = RO.nc / RO.e * RO_L;
+const KV = {K:52, g1:3, g2:-2};
+const KV_A = Math.abs(KV.g2 - KV.g1), KV_L = KV.K * KV_A, KV_x = KV.g1 * KV_L / KV_A;
+const LG = {Uc:-1.2, Ub:-2.0, T:5000};
+const LG_pc = Math.exp(LG.Uc) / (Math.exp(LG.Uc) + Math.exp(LG.Ub));
+const ES = {N0:0.5, g:0.03, n:20};                                         // million ESAL in year 1
+const ES_GF = ((1 + ES.g) ** ES.n - 1) / ES.g;
+const BC = {B:12, i:0.06, n:20, C:100};                                     // M/yr, -, yr, M
+const BC_PA = (1 - (1 + BC.i) ** -BC.n) / BC.i;
+
+LEVELS.push(
+  // ===== Traffic flow =====
+  {id:19, ch:'flow', art:'road', name:'Headway and spacing', tag:'Calculation',
+   tagline:'Time gaps and space gaps',
+   brief:`On the inner ring road, loop detectors report ${HW.q} veh/h per lane at a density of ${HW.k} veh/km per lane. Yousef wants the gaps between cars.`,
+   facts:[[`${HW.q} veh/h/ln`,'flow'],[`${HW.k} veh/km/ln`,'density']],
+   steps:[
+    {type:'num', key:'tr2_hwh', title:'Average headway', unit:'s',
+     prompt:'What is the average time headway?', eq:'h = 3600 / q', answer:3600 / HW.q, rel:0.01,
+     traps:[{id:'tr2_hwhq', v:HW.q / 3600, lab:'Inverted the headway formula', msg:'Headway is seconds per vehicle: 3600/q.'}],
+     hint:'3600 / 1800.'},
+    {type:'num', key:'tr2_hws', title:'Average spacing', unit:'m',
+     prompt:'What is the average spacing between front bumpers?', eq:'s = 1000 / k', answer:1000 / HW.k, rel:0.01,
+     traps:[{id:'tr2_hwskm', v:1 / HW.k, lab:'Gave spacing in km when metres were asked', msg:'1000/k gives metres.'}],
+     hint:'1000 / 30.'},
+    {type:'num', key:'tr2_hwv', title:'Space-mean speed', unit:'km/h',
+     prompt:'What is the space-mean speed?', eq:'v = q / k = s / h', answer:HW.q / HW.k, rel:0.01,
+     traps:[{id:'tr2_hwvx', v:HW.q * HW.k, lab:'Multiplied flow by density instead of dividing', msg:'q = k v, so v = q/k.'}],
+     hint:'1800 / 30.'}],
+   debrief:`Cars are ${3600 / HW.q} s and ${fx(1000 / HW.k, 1)} m apart at ${HW.q / HW.k} km/h. q = k v ties them all together.`},
+
+  {id:20, ch:'flow', art:'greenshields', name:'Calibrate the model', tag:'Model',
+   tagline:'Two observations fix the line',
+   brief:`Yousef’s team observed the ring road at two times: ${GS.v1} km/h at ${GS.k1} veh/km, and ${GS.v2} km/h at ${GS.k2} veh/km. Fit a Greenshields line through them.`,
+   facts:[[`${GS.v1} km/h at ${GS.k1}`,'observation 1'],[`${GS.v2} km/h at ${GS.k2}`,'observation 2']],
+   steps:[
+    {type:'num', key:'tr2_gsvf', title:'Free-flow speed', unit:'km/h',
+     prompt:'What is the free-flow speed v<sub>f</sub>?', eq:'v = v<sub>f</sub> − (v<sub>f</sub>/k<sub>j</sub>) k', answer:GS_vf, rel:0.01,
+     traps:[{id:'tr2_gsvmax', v:GS.v1, lab:'Took the highest observed speed as free-flow speed', msg:'Extend the line to zero density.'}],
+     hint:'Slope = (80 − 40)/(20 − 60) = −1.'},
+    {type:'num', key:'tr2_gskj', title:'Jam density', unit:'veh/km',
+     prompt:'What is the jam density k<sub>j</sub>?', eq:'k<sub>j</sub> = v<sub>f</sub> / |slope|', answer:GS_kj, rel:0.01,
+     traps:[{id:'tr2_gskmax', v:GS.k2, lab:'Took the highest observed density as jam density', msg:'Extend the line to zero speed.'}],
+     hint:'Where the line meets v = 0.'},
+    {type:'num', key:'tr2_gsq', title:'Capacity', unit:'veh/h',
+     prompt:'What is the capacity per lane?', eq:'q<sub>max</sub> = v<sub>f</sub> k<sub>j</sub> / 4', answer:GS_q, rel:0.01,
+     traps:[{id:'tr2_gsq2', v:GS_vf * GS_kj / 2, lab:'Divided by 2 instead of 4 for Greenshields capacity', msg:'Capacity is at half v<sub>f</sub> and half k<sub>j</sub>: v<sub>f</sub>k<sub>j</sub>/4.'}],
+     hint:'100 × 100 / 4.'}],
+   debrief:`v<sub>f</sub> = ${GS_vf} km/h, k<sub>j</sub> = ${GS_kj} veh/km, capacity ${fmt(GS_q)} veh/h. Two good observations calibrate the whole model.`},
+
+  {id:21, ch:'flow', art:'shock', name:'Reading the fundamental diagram', tag:'Concepts',
+   tagline:'Congested or free?',
+   brief:'A council member asks why the same flow can mean a smooth drive or a jam. Yousef asks you to explain.',
+   facts:[['q = k v','fundamental relation']],
+   steps:[
+    {type:'choice', key:'tr2_fdsame', title:'Same flow, two states',
+     prompt:'A detector reads 1500 veh/h. Which is true?',
+     options:[{t:'It could be light, fast traffic or dense, slow traffic', r:'ok', msg:'Right. Every flow below capacity has two densities.'},
+      {t:'It must be free-flowing', r:'bad', lab:'Thought a flow value fixes the traffic state', msg:'Flow alone can’t tell free from congested.'},
+      {t:'It must be congested', r:'bad', lab:'Thought a flow value fixes the traffic state', msg:'You need speed or density as well.'}]},
+    {type:'match', key:'tr2_fdmatch', title:'Where on the curve?',
+     prompt:'Match each situation to its part of the flow–density curve.', choices:['Uncongested branch','Capacity','Congested branch'],
+     items:[{t:'3 a.m., few cars, high speed', ans:'Uncongested branch'},{t:'Maximum throughput', ans:'Capacity'},{t:'Stop-and-go at rush hour', ans:'Congested branch'}],
+     okMsg:'Right.', lab:'Misplaced traffic states on the fundamental diagram'},
+    {type:'multi', key:'tr2_fdtrue', title:'True statements',
+     prompt:'Which are true?',
+     options:[{t:'At jam density, flow is zero', ok:true},{t:'At zero density, flow is zero', ok:true},{t:'Speed is highest at capacity', ok:false, lab:'Thought speed peaks at capacity'},{t:'Shockwaves form where two traffic states meet', ok:true}],
+     okMsg:'Right. Speed is highest at low density; flow peaks in the middle.', missLab:'Missed facts about the fundamental diagram'}],
+   debrief:'Flow peaks at medium density. Below it, traffic is free; above it, congested. Measure speed or density to know which.'},
+
+  // ===== Speed and sight distance =====
+  {id:22, ch:'spd', art:'ssd', name:'Stopping on the downgrade', tag:'Calculation',
+   tagline:'Grades change braking distance',
+   brief:`The new off-ramp descends at ${SD.G * 100}% toward a junction. Design speed ${SD.V} km/h, reaction time ${SD.t} s, friction (deceleration ratio) ${SD.f}.`,
+   facts:[[`${SD.V} km/h`,'speed'],[`${SD.t} s`,'reaction'],[`${SD.f}`,'f'],[`−${SD.G * 100}%`,'grade']],
+   steps:[
+    {type:'num', key:'tr2_sdr', title:'Reaction distance', unit:'m',
+     prompt:'How far does a car travel during the reaction time?', eq:'d<sub>r</sub> = 0.278 V t', answer:SD_r, rel:0.01,
+     traps:[{id:'tr2_sdrkm', v:SD.V * SD.t, lab:'Used km/h without converting to m/s', msg:'Multiply by 0.278 to turn km/h into m/s.'}],
+     hint:'0.278 × 90 × 2.5.'},
+    {type:'num', key:'tr2_sdb', title:'Braking distance', unit:'m',
+     prompt:'What is the braking distance on the downgrade?', eq:'d<sub>b</sub> = V² / (254 (f − G))', answer:SD_b, rel:0.01,
+     traps:[{id:'tr2_sdbup', v:SD.V ** 2 / (254 * (SD.f + SD.G)), lab:'Added the grade on a downhill', msg:'Downhill, gravity works against braking: use f − G.'},
+            {id:'tr2_sdblev', v:SD_bl, lab:'Ignored the grade in braking distance', msg:'Include the −4% grade.'}],
+     hint:'8100 / (254 × 0.31).'},
+    {type:'num', key:'tr2_sdt', title:'Stopping sight distance', unit:'m',
+     prompt:'What stopping sight distance is needed?', eq:'SSD = d<sub>r</sub> + d<sub>b</sub>', answer:SD_r + SD_b, rel:0.01,
+     traps:[{id:'tr2_sdtb', v:SD_b, lab:'Left out reaction distance', msg:'Add the distance travelled before braking starts.'}],
+     hint:'Add the two.'}],
+   debrief:`On the downgrade, SSD is ${fx(SD_r + SD_b, 0)} m versus ${fx(SD_r + SD_bl, 0)} m on the level. Downgrades need longer sight lines.`},
+
+  {id:23, ch:'spd', art:'road', name:'Setting the speed limit', tag:'Field study',
+   tagline:'The 85th percentile',
+   brief:`A radar spot-speed study on a new link road recorded these speeds (km/h): ${SPD.join(', ')}.`,
+   facts:[[`${SPD.length}`,'vehicles'],[`${Math.min(...SPD)}–${Math.max(...SPD)} km/h`,'range']],
+   steps:[
+    {type:'num', key:'tr2_spm', title:'Mean speed', unit:'km/h',
+     prompt:'What is the mean spot speed?', eq:'x̄ = Σx / n', answer:SPD_m, rel:0.005,
+     traps:[{id:'tr2_spmed', v:(SPD[4] + SPD[5]) / 2, lab:'Gave the median instead of the mean', msg:'The mean is the sum divided by the count.'}],
+     hint:'Sum = 624.'},
+    {type:'num', key:'tr2_sps', title:'Standard deviation', unit:'km/h',
+     prompt:'What is the sample standard deviation?', eq:'s = √(Σ(x − x̄)² / (n − 1))', answer:SPD_s, rel:0.01,
+     traps:[{id:'tr2_spsn', v:Math.sqrt(SPD.reduce((s, x) => s + (x - SPD_m) ** 2, 0) / SPD.length), lab:'Divided by n instead of n − 1 for a sample', msg:'A sample standard deviation uses n − 1.'}],
+     hint:'Σ(x − x̄)² = 422.4.'},
+    {type:'num', key:'tr2_sp85', title:'85th percentile speed', unit:'km/h',
+     prompt:'Assuming a normal distribution, estimate the 85th percentile speed.', eq:'V<sub>85</sub> ≈ x̄ + 1.04 s', answer:SPD_m + 1.04 * SPD_s, rel:0.01,
+     traps:[{id:'tr2_sp85m', v:SPD_m - 1.04 * SPD_s, lab:'Subtracted the deviation for the 85th percentile', msg:'The 85th percentile is above the mean.'}],
+     hint:'62.4 + 1.04 s.'}],
+   debrief:`Mean ${fx(SPD_m, 1)} km/h, V<sub>85</sub> ≈ ${fx(SPD_m + 1.04 * SPD_s, 0)} km/h. Limits are often set near V<sub>85</sub>, rounded to the nearest 10.`},
+
+  {id:24, ch:'spd', art:'ssd', name:'Which speed is which?', tag:'Concepts',
+   tagline:'Design, operating, posted',
+   brief:'A journalist is writing about speeding on the ring road and keeps mixing up speed terms. Yousef asks you to set the record straight.',
+   facts:[['V<sub>85</sub>','operating speed']],
+   steps:[
+    {type:'match', key:'tr2_spdmatch', title:'Match the term',
+     prompt:'Match each speed to its meaning.', choices:['Design speed','Operating speed','Posted speed'],
+     items:[{t:'Chosen to set curve radius and sight distance', ans:'Design speed'},{t:'The speed most drivers actually choose (often V<sub>85</sub>)', ans:'Operating speed'},{t:'The legal limit on the sign', ans:'Posted speed'}],
+     okMsg:'Right.', lab:'Mixed up design, operating and posted speeds'},
+    {type:'choice', key:'tr2_spdgap', title:'Too fast for the sign',
+     prompt:'Most drivers go 20 km/h over the posted limit on a wide, straight road. What usually works best?',
+     options:[{t:'Redesign cues (narrower lanes, trees, crossings) so the road feels slower', r:'ok', msg:'Right. Drivers respond to road design more than signs.'},
+      {t:'Lower the limit further', r:'bad', lab:'Thought lower limits alone slow drivers', msg:'If the road feels fast, a lower sign changes little.'},
+      {t:'Do nothing', r:'bad', lab:'Ignored a speeding problem', msg:'A big gap between design and limit is a safety issue.'}]},
+    {type:'multi', key:'tr2_spdsafe', title:'Speed and safety',
+     prompt:'Which are true?',
+     options:[{t:'Crash severity rises steeply with speed', ok:true},{t:'Large speed differences between cars raise crash risk', ok:true},{t:'Braking distance grows with speed squared', ok:true},{t:'Higher speed limits always reduce crashes', ok:false, lab:'Thought higher limits reduce crashes'}],
+     okMsg:'Right.', missLab:'Missed facts about speed and safety'}],
+   debrief:'Design speed shapes the road, operating speed is what drivers do, posted speed is the law. Good design brings them together.'},
+
+  // ===== Signals =====
+  {id:25, ch:'sig', art:'signal', name:'Time to cross', tag:'Safety',
+   tagline:'Pedestrian minimum green',
+   brief:`The new junction has an ${PED.W} m crosswalk. Pedestrians walk at ${PED.Sp} m/s, and up to ${PED.N} people cross per cycle on a 3 m wide crosswalk.`,
+   facts:[[`${PED.W} m`,'crossing length'],[`${PED.Sp} m/s`,'walking speed'],[`${PED.N}`,'pedestrians per cycle']],
+   steps:[
+    {type:'num', key:'tr2_pdw', title:'Walking time', unit:'s',
+     prompt:'How long does it take to walk across?', eq:'t = L / S<sub>p</sub>', answer:PED_w, rel:0.01,
+     traps:[{id:'tr2_pdwx', v:PED.W * PED.Sp, lab:'Multiplied length by speed for time', msg:'Time = distance ÷ speed.'}],
+     hint:'18 / 1.2.'},
+    {type:'num', key:'tr2_pdG', title:'Minimum pedestrian green', unit:'s',
+     prompt:'What minimum green time is needed?', eq:'G<sub>p</sub> = 3.2 + L/S<sub>p</sub> + 0.27 N<sub>ped</sub>', answer:PED_G, rel:0.01,
+     traps:[{id:'tr2_pdGw', v:PED_w, lab:'Left out start-up time and platoon time', msg:'Add 3.2 s start-up and time for the group to step off.'}],
+     hint:'3.2 + 15 + 2.7.'},
+    {type:'choice', key:'tr2_pdslow', title:'Older pedestrians',
+     prompt:'The crossing is beside a hospital. What should change?',
+     options:[{t:'Use a slower walking speed, such as 0.9–1.0 m/s', r:'ok', msg:'Right. Older and disabled pedestrians walk slower.'},
+      {t:'Nothing; 1.2 m/s works for everyone', r:'bad', lab:'Ignored slower pedestrians in signal timing', msg:'1.2 m/s leaves slower walkers stranded.'},
+      {t:'Remove the crossing', r:'bad', lab:'Removed a pedestrian crossing instead of adjusting timing', msg:'People will still cross; give them time.'}]}],
+   debrief:`Pedestrians need at least ${fx(PED_G, 1)} s of green. Near hospitals and schools, use a slower walking speed.`},
+
+  {id:26, ch:'sig', art:'signal', name:'How long do drivers wait?', tag:'Calculation',
+   tagline:'Uniform delay and level of service',
+   brief:`At a signalised approach, the cycle is ${UD.C} s, effective green ${UD.g} s, and the volume-to-capacity ratio X = ${UD.X}.`,
+   facts:[[`${UD.C} s`,'cycle'],[`${UD.g} s`,'green'],[`${UD.X}`,'X']],
+   steps:[
+    {type:'num', key:'tr2_udgC', title:'Green ratio', unit:'(no units)',
+     prompt:'What is g/C?', eq:'g/C', answer:UD_gC, abs:0.005,
+     traps:[{id:'tr2_udgr', v:(UD.C - UD.g) / UD.C, abs:0.005, lab:'Gave the red ratio instead of the green ratio', msg:'Green over cycle.'}],
+     hint:'40/90.'},
+    {type:'num', key:'tr2_udd', title:'Uniform delay', unit:'s/veh',
+     prompt:'What is the uniform control delay?', eq:'d₁ = 0.5C(1 − g/C)² / (1 − X·g/C)', answer:UD_d, rel:0.01,
+     traps:[{id:'tr2_udnoX', v:0.5 * UD.C * (1 - UD_gC) ** 2 / (1 - UD_gC), lab:'Left X out of the uniform delay formula', msg:'The denominator is 1 − X·g/C.'}],
+     hint:'0.5 × 90 × 0.556² / (1 − 0.8 × 0.444).'},
+    {type:'choice', key:'tr2_udLOS', title:'Level of service',
+     prompt:'Signal LOS bands: B 10–20 s, C 20–35 s, D 35–55 s. Which LOS is this (ignoring random delay)?',
+     options:[{t:'C', r:'ok', msg:'Right. About 21.5 s.'},
+      {t:'B', r:'bad', lab:'Misread a level-of-service band', msg:'21.5 s is just above the B limit.'},
+      {t:'D', r:'bad', lab:'Misread a level-of-service band', msg:'D starts at 35 s.'}]}],
+   debrief:`Uniform delay is ${fx(UD_d, 1)} s per vehicle, LOS C. More green or a shorter cycle would bring it down.`},
+
+  {id:27, ch:'sig', art:'counts', name:'Signal or roundabout?', tag:'Concepts',
+   tagline:'Choosing junction control',
+   brief:'Residents want a signal at a busy suburban junction. Yousef asks you to lay out the options.',
+   facts:[['warrants','tests for a signal']],
+   steps:[
+    {type:'multi', key:'tr2_srwarr', title:'Signal warrants',
+     prompt:'Which conditions can justify (warrant) a traffic signal?',
+     options:[{t:'High vehicle volumes over several hours', ok:true},{t:'Heavy pedestrian demand', ok:true},{t:'A record of crashes that signals could prevent', ok:true},{t:'Residents asking for one', ok:false, lab:'Treated a request as a signal warrant'}],
+     okMsg:'Right. Requests start the study; data decide it.', missLab:'Missed which conditions warrant a signal'},
+    {type:'choice', key:'tr2_srround', title:'Roundabout safety',
+     prompt:'Why do modern roundabouts usually have fewer serious crashes than signals?',
+     options:[{t:'Lower speeds and no right-angle or head-on conflicts', r:'ok', msg:'Right. Fewer, slower, glancing conflicts.'},
+      {t:'Drivers pay more attention to signs', r:'bad', lab:'Gave a behavioural reason instead of the geometric one', msg:'The geometry slows drivers and removes severe conflict types.'},
+      {t:'They carry less traffic', r:'bad', lab:'Thought roundabouts are safer because they carry less traffic', msg:'Roundabouts can carry a lot; the safety comes from geometry.'}]},
+    {type:'match', key:'tr2_srmatch', title:'Conflict points',
+     prompt:'Match each four-leg junction type to its number of vehicle conflict points.', choices:['32','8'],
+     items:[{t:'Normal crossroads', ans:'32'},{t:'Single-lane roundabout', ans:'8'}],
+     okMsg:'Right. 32 versus 8, and no crossing conflicts at a roundabout.', lab:'Mixed up conflict point counts'}],
+   debrief:'Use warrants and data, not requests. Roundabouts cut conflict points from 32 to 8 and lower speeds.'},
+
+  // ===== Capacity and queues =====
+  {id:28, ch:'cap', art:'toll', name:'Lane closure for an hour', tag:'Queuing',
+   tagline:'Input–output queue',
+   brief:`A crash closes one lane for ${LC.T} hour. Demand is ${fmt(LC.D)} veh/h, but the open lane passes only ${fmt(LC.c1)} veh/h. Once cleared, both lanes can discharge ${fmt(LC.c2)} veh/h.`,
+   facts:[[`${fmt(LC.D)} veh/h`,'demand'],[`${fmt(LC.c1)} veh/h`,'during closure'],[`${fmt(LC.c2)} veh/h`,'after clearing']],
+   steps:[
+    {type:'num', key:'tr2_lcQ', title:'Longest queue', unit:'veh',
+     prompt:'How many vehicles are queued when the lane reopens?', eq:'Q = (D − c₁) T', answer:LC_Q, rel:0.01,
+     traps:[{id:'tr2_lcD', v:LC.D * LC.T, lab:'Took total demand as the queue', msg:'Only the excess over capacity queues.'}],
+     hint:'3000 − 1800 for an hour.'},
+    {type:'num', key:'tr2_lctc', title:'Time to clear', unit:'h',
+     prompt:'How long after reopening until the queue is gone?', eq:'t = Q / (c₂ − D)', answer:LC_tc, rel:0.01,
+     traps:[{id:'tr2_lctcc', v:LC_Q / LC.c2, lab:'Divided by full capacity instead of spare capacity', msg:'New arrivals keep coming, so only c₂ − D clears the queue.'}],
+     hint:'1200 / 1000.'},
+    {type:'num', key:'tr2_lcdel', title:'Total delay', unit:'veh·h',
+     prompt:'What is the total delay (area between arrival and departure curves)?', eq:'Delay = ½ Q (T + t)', answer:LC_del, rel:0.01,
+     traps:[{id:'tr2_lcdelT', v:0.5 * LC_Q * LC.T, lab:'Counted delay only during the closure', msg:'The queue lasts until it clears: 2.2 h in total.'}],
+     hint:'Triangle: ½ × 1200 × 2.2.'}],
+   debrief:`${fmt(LC_Q)} vehicles queue, clearing ${fx(LC_tc, 1)} h after reopening, for ${fmt(LC_del)} veh·h of delay. A one-hour closure costs over two hours of queue.`},
+
+  {id:29, ch:'cap', art:'freeway', name:'How many lanes?', tag:'Calculation',
+   tagline:'From AADT to lanes',
+   brief:`A new radial road is forecast to carry an AADT of ${fmt(DH.AADT)} vehicles. Use K = ${DH.K}, directional split D = ${DH.D}, PHF = ${DH.PHF}, heavy-vehicle factor ${DH.fHV}, and ${fmt(DH.cap)} pc/h/ln at the target level of service.`,
+   facts:[[`${fmt(DH.AADT)}`,'AADT'],[`${DH.K} / ${DH.D}`,'K / D'],[`${DH.PHF} / ${DH.fHV}`,'PHF / f<sub>HV</sub>']],
+   steps:[
+    {type:'num', key:'tr2_dhv', title:'Directional design hour volume', unit:'veh/h',
+     prompt:'What is the directional design hour volume?', eq:'DDHV = AADT × K × D', answer:DH_v, rel:0.01,
+     traps:[{id:'tr2_dhvnoD', v:DH.AADT * DH.K, lab:'Left out the directional split', msg:'Design for the heavier direction: multiply by D.'}],
+     hint:'40 000 × 0.10 × 0.6.'},
+    {type:'num', key:'tr2_dhvp', title:'Equivalent flow rate', unit:'pc/h',
+     prompt:'What is the peak 15-minute flow rate in passenger cars?', eq:'v<sub>p</sub> = V / (PHF × f<sub>HV</sub>)', answer:DH_vp, rel:0.01,
+     traps:[{id:'tr2_dhvpx', v:DH_v * DH.PHF * DH.fHV, lab:'Multiplied by PHF and f<sub>HV</sub> instead of dividing', msg:'Both factors raise the equivalent flow: divide.'}],
+     hint:'2400 / (0.92 × 0.95).'},
+    {type:'num', key:'tr2_dhN', title:'Lanes needed', unit:'lanes',
+     prompt:'How many lanes per direction (round up)?', eq:'N = ⌈v<sub>p</sub> / capacity⌉', answer:Math.ceil(DH_vp / DH.cap), abs:0.01,
+     traps:[{id:'tr2_dhNdn', v:Math.floor(DH_vp / DH.cap), abs:0.01, lab:'Rounded the number of lanes down', msg:'Always round lanes up.'}],
+     hint:'2746 / 1800.'}],
+   debrief:`${fmt(DH_vp)} pc/h needs ${Math.ceil(DH_vp / DH.cap)} lanes per direction. Peaks, trucks and direction all matter.`},
+
+  {id:30, ch:'cap', art:'toll', name:'Random arrivals at the booth', tag:'Queuing',
+   tagline:'An M/M/1 queue',
+   brief:`A parking garage exit booth serves ${MQ.mu} veh/h on average. Cars arrive randomly at ${MQ.lam} veh/h.`,
+   facts:[[`${MQ.lam} veh/h`,'arrival rate λ'],[`${MQ.mu} veh/h`,'service rate μ']],
+   steps:[
+    {type:'num', key:'tr2_mqr', title:'Utilisation', unit:'(no units)',
+     prompt:'What is the traffic intensity ρ?', eq:'ρ = λ / μ', answer:MQ_r, abs:0.005,
+     traps:[{id:'tr2_mqrinv', v:MQ.mu / MQ.lam, abs:0.005, lab:'Inverted the traffic intensity', msg:'ρ = λ/μ, which must be below 1 for a stable queue.'}],
+     hint:'300/360.'},
+    {type:'num', key:'tr2_mqLq', title:'Average queue length', unit:'veh',
+     prompt:'How many cars are waiting in the queue on average (not counting the one being served)?', eq:'L<sub>q</sub> = ρ² / (1 − ρ)', answer:MQ_Lq, rel:0.01,
+     traps:[{id:'tr2_mqL', v:MQ_r / (1 - MQ_r), lab:'Gave the number in the system instead of in the queue', msg:'ρ/(1 − ρ) includes the car at the booth.'}],
+     hint:'0.694 / 0.167.'},
+    {type:'num', key:'tr2_mqWq', title:'Average wait', unit:'s',
+     prompt:'What is the average waiting time in the queue?', eq:'W<sub>q</sub> = L<sub>q</sub> / λ', answer:MQ_Wq, rel:0.01,
+     traps:[{id:'tr2_mqWh', v:MQ_Lq / MQ.lam, lab:'Left the waiting time in hours', msg:'Multiply hours by 3600 for seconds.'}],
+     hint:'Little’s law.'}],
+   debrief:`At ρ = ${fx(MQ_r)}, about ${fx(MQ_Lq, 1)} cars wait ${fx(MQ_Wq, 0)} s on average. Random arrivals cause queues even below capacity.`},
+
+  // ===== Geometric design =====
+  {id:31, ch:'geo', art:'sightline', name:'How tight can the bend be?', tag:'Design',
+   tagline:'Minimum radius',
+   brief:`The ring road’s design speed is ${RM.V} km/h with maximum superelevation ${RM.e} and side friction ${RM.f}. An old link has a ${RM.R2} m radius.`,
+   facts:[[`${RM.V} km/h`,'design speed'],[`${RM.e}`,'e<sub>max</sub>'],[`${RM.f}`,'f']],
+   steps:[
+    {type:'num', key:'tr2_rmR', title:'Minimum radius', unit:'m',
+     prompt:'What is the minimum radius at 100 km/h?', eq:'R = V² / (127 (e + f))', answer:RM_R, rel:0.01,
+     traps:[{id:'tr2_rmRf', v:RM.V ** 2 / (127 * RM.f), lab:'Left superelevation out of the radius formula', msg:'Use e + f.'},
+            {id:'tr2_rmRg', v:RM.V ** 2 / (9.81 * (RM.e + RM.f)), lab:'Used g with speed in km/h', msg:'With V in km/h, use 127; with m/s, use g.'}],
+     hint:'10 000 / (127 × 0.20).'},
+    {type:'num', key:'tr2_rmV', title:'Safe speed on the old link', unit:'km/h',
+     prompt:'What is the highest design speed for the 300 m curve?', eq:'V = √(127 R (e + f))', answer:RM_V, rel:0.01,
+     traps:[{id:'tr2_rmVsq', v:127 * RM.R2 * (RM.e + RM.f), lab:'Forgot the square root', msg:'Take the square root to get speed.'}],
+     hint:'√(127 × 300 × 0.2).'},
+    {type:'choice', key:'tr2_rmwet', title:'Why not more friction?',
+     prompt:'Why do designers use side friction values far below what dry tyres can give?',
+     options:[{t:'For comfort and a margin on wet or worn surfaces', r:'ok', msg:'Right. Design f is about comfort, not the limit of grip.'},
+      {t:'Friction tests are unreliable', r:'bad', lab:'Gave a testing reason for low design friction', msg:'It’s about comfort and safety margin.'},
+      {t:'Higher friction wears tyres', r:'bad', lab:'Gave a tyre-wear reason for low design friction', msg:'The reason is driver comfort and wet-road margin.'}]}],
+   debrief:`R<sub>min</sub> = ${fx(RM_R, 0)} m. The 300 m link suits about ${fx(RM_V, 0)} km/h, so sign it down.`},
+
+  {id:32, ch:'geo', art:'sightline', name:'Tilt the road gradually', tag:'Design',
+   tagline:'Superelevation runoff',
+   brief:`A two-lane road is rotated about its centreline into a curve with ${RO.e}% superelevation. Each lane is ${RO.w} m wide, and the edge may rise relative to the centreline at no more than ${RO.d}% (relative gradient). Normal crown is ${RO.nc}%.`,
+   facts:[[`${RO.w} m`,'lane width'],[`${RO.e}%`,'e'],[`${RO.d}%`,'relative gradient'],[`${RO.nc}%`,'normal crown']],
+   steps:[
+    {type:'num', key:'tr2_roL', title:'Runoff length', unit:'m',
+     prompt:'What superelevation runoff length is needed?', eq:'L<sub>r</sub> = w n e / Δ', answer:RO_L, rel:0.01,
+     traps:[{id:'tr2_ro2', v:RO.w * 2 * RO.e / RO.d, lab:'Counted both lanes when rotating about the centreline', msg:'Rotating about the centre, each edge moves by one lane width × e.'}],
+     hint:'3.6 × 1 × 8 / 0.5.'},
+    {type:'num', key:'tr2_rot', title:'Tangent runout', unit:'m',
+     prompt:'What tangent runout length removes the 2% adverse crown?', eq:'L<sub>t</sub> = (e<sub>NC</sub> / e) L<sub>r</sub>', answer:RO_t, rel:0.01,
+     traps:[{id:'tr2_rotinv', v:RO.e / RO.nc * RO_L, lab:'Inverted the crown ratio', msg:'Runout covers only 2% of rotation, so it is shorter: 2/8 of L<sub>r</sub>.'}],
+     hint:'2/8 × 57.6.'},
+    {type:'choice', key:'tr2_rowhere', title:'Where does it go?',
+     prompt:'Where is the runoff usually placed?',
+     options:[{t:'Mostly on the tangent before the curve, partly on the curve (or on the spiral)', r:'ok', msg:'Right. Typically about two thirds on the tangent without spirals.'},
+      {t:'Entirely inside the circular curve', r:'bad', lab:'Placed superelevation runoff inside the curve', msg:'Drivers would enter the curve without enough tilt.'},
+      {t:'At the end of the curve', r:'bad', lab:'Placed superelevation runoff after the curve', msg:'Superelevation must be in place before the tight part.'}]}],
+   debrief:`Runoff ${fx(RO_L, 1)} m plus ${fx(RO_t, 1)} m tangent runout. Tilt gradually so drivers barely notice.`},
+
+  {id:33, ch:'geo', art:'crest', name:'K values for a crest', tag:'Design',
+   tagline:'Length from rate of curvature',
+   brief:`A crest curve joins grades of +${KV.g1}% and ${KV.g2}%. For the design speed, the minimum K for stopping sight distance is ${KV.K}.`,
+   facts:[[`+${KV.g1}% / ${KV.g2}%`,'grades'],[`${KV.K}`,'K (m per %)']],
+   steps:[
+    {type:'num', key:'tr2_kvL', title:'Curve length', unit:'m',
+     prompt:'What is the minimum curve length?', eq:'L = K A', answer:KV_L, rel:0.01,
+     traps:[{id:'tr2_kvA', v:KV.K * (KV.g1 + KV.g2), lab:'Added grades with their signs to get A', msg:'A is the algebraic difference: +3 − (−2) = 5.'}],
+     hint:'A = 5%.'},
+    {type:'num', key:'tr2_kvx', title:'High point', unit:'m',
+     prompt:'How far from the start of the curve is the high point?', eq:'x = g₁ L / A', answer:KV_x, rel:0.01,
+     traps:[{id:'tr2_kvxm', v:KV_L / 2, lab:'Put the high point at mid-curve for unequal grades', msg:'The high point shifts toward the flatter grade.'}],
+     hint:'3 × 260 / 5.'},
+    {type:'choice', key:'tr2_kvwhy', title:'What K means',
+     prompt:'What does a larger K mean?',
+     options:[{t:'A flatter, longer curve with more sight distance', r:'ok', msg:'Right. K is metres of curve per 1% change in grade.'},
+      {t:'A sharper curve', r:'bad', lab:'Read a larger K as a sharper curve', msg:'More metres per 1% change means a gentler curve.'},
+      {t:'A steeper grade', r:'bad', lab:'Confused K with grade', msg:'K is about curvature, not grade.'}]}],
+   debrief:`L = ${KV_L} m with the high point ${fx(KV_x, 0)} m in. K turns sight-distance needs into one handy number.`},
+
+  // ===== Planning and pavements =====
+  {id:34, ch:'plan', art:'zones', name:'Car or bus?', tag:'Planning',
+   tagline:'A binary logit model',
+   brief:`For trips from the new suburb to downtown, the calibrated utilities are U<sub>car</sub> = ${LG.Uc} and U<sub>bus</sub> = ${LG.Ub}. There are ${fmt(LG.T)} peak trips.`,
+   facts:[[`${LG.Uc}`,'U<sub>car</sub>'],[`${LG.Ub}`,'U<sub>bus</sub>'],[`${fmt(LG.T)}`,'trips']],
+   steps:[
+    {type:'num', key:'tr2_lgP', title:'Car share', unit:'(no units)',
+     prompt:'What is the probability a traveller drives?', eq:'P<sub>car</sub> = e<sup>U<sub>car</sub></sup> / Σe<sup>U</sup>', answer:LG_pc, abs:0.005,
+     traps:[{id:'tr2_lglin', v:LG.Uc / (LG.Uc + LG.Ub), abs:0.005, lab:'Used utilities directly instead of exponentials in the logit', msg:'The logit uses e<sup>U</sup>.'}],
+     hint:'e<sup>−1.2</sup> = 0.301, e<sup>−2.0</sup> = 0.135.'},
+    {type:'num', key:'tr2_lgB', title:'Bus trips', unit:'trips',
+     prompt:'How many trips go by bus?', eq:'T<sub>bus</sub> = T (1 − P<sub>car</sub>)', answer:LG.T * (1 - LG_pc), rel:0.01,
+     traps:[{id:'tr2_lgBc', v:LG.T * LG_pc, lab:'Gave car trips instead of bus trips', msg:'Use 1 − P<sub>car</sub>.'}],
+     hint:'5000 × (1 − P<sub>car</sub>).'},
+    {type:'choice', key:'tr2_lgimp', title:'Raise bus share',
+     prompt:'Which change raises bus share most directly in this model?',
+     options:[{t:'Anything that raises U<sub>bus</sub>, like shorter travel or wait time', r:'ok', msg:'Right. Shares depend on utility differences.'},
+      {t:'Adding more trips', r:'bad', lab:'Thought total trips change mode shares in a logit', msg:'More trips scale both modes equally.'},
+      {t:'Renaming the bus service', r:'bad', lab:'Thought branding alone changes the model', msg:'Only changes in the utility variables shift shares.'}]}],
+   debrief:`About ${fx(LG_pc * 100, 0)}% drive and ${fmt(LG.T * (1 - LG_pc))} take the bus. Utilities, not totals, set the split.`},
+
+  {id:35, ch:'plan', art:'axle', name:'Twenty years of trucks', tag:'Pavements',
+   tagline:'Design ESALs with growth',
+   brief:`The ring road’s heavy lane takes ${ES.N0} million ESALs in its first year, growing ${ES.g * 100}% a year. Design life is ${ES.n} years.`,
+   facts:[[`${ES.N0} M`,'first-year ESALs'],[`${ES.g * 100}%`,'growth'],[`${ES.n} yr`,'life']],
+   steps:[
+    {type:'num', key:'tr2_esGF', title:'Growth factor', unit:'(no units)',
+     prompt:'What is the total growth factor?', eq:'GF = ((1 + g)ⁿ − 1) / g', answer:ES_GF, rel:0.01,
+     traps:[{id:'tr2_esGFn', v:ES.n, lab:'Ignored traffic growth in the design period', msg:'With growth, the factor is larger than the number of years.'},
+            {id:'tr2_esGFc', v:(1 + ES.g) ** ES.n, lab:'Used the compound factor instead of the growth series', msg:'That is the final year’s multiplier. Sum all years with ((1 + g)ⁿ − 1)/g.'}],
+     hint:'(1.03²⁰ − 1)/0.03.'},
+    {type:'num', key:'tr2_esN', title:'Design ESALs', unit:'million',
+     prompt:'What is the total design ESAL count?', eq:'N = N₀ × GF', answer:ES.N0 * ES_GF, rel:0.01,
+     traps:[{id:'tr2_esNn', v:ES.N0 * ES.n, lab:'Multiplied first-year ESALs by years without growth', msg:'Include growth.'}],
+     hint:'0.5 × GF.'},
+    {type:'choice', key:'tr2_esover', title:'Overloaded trucks',
+     prompt:'A survey finds many trucks 20% over the legal axle load. What does that do to ESALs?',
+     options:[{t:'Roughly doubles each one’s damage (1.2⁴ ≈ 2.1)', r:'ok', msg:'Right. The fourth-power law punishes overloads.'},
+      {t:'Adds 20% damage', r:'bad', lab:'Treated pavement damage as linear in axle load', msg:'Damage goes with load to about the fourth power.'},
+      {t:'No effect', r:'bad', lab:'Ignored overloads in pavement damage', msg:'Overloads are a big share of pavement wear.'}]}],
+   debrief:`Design for ${fx(ES.N0 * ES_GF, 1)} million ESALs. Enforcement of axle limits protects the pavement more than thicker layers.`},
+
+  {id:36, ch:'plan', art:'layers', name:'Was the ring road worth it?', tag:'Finale',
+   tagline:'Benefit–cost ratio',
+   brief:`Finale. The ring road cost ${BC.C} million. It saves travellers about ${BC.B} million a year in time, fuel and crashes over ${BC.n} years. Use a ${BC.i * 100}% discount rate.`,
+   facts:[[`${BC.C} M`,'cost'],[`${BC.B} M/yr`,'benefits'],[`${BC.i * 100}%`,'discount rate'],[`${BC.n} yr`,'period']],
+   steps:[
+    {type:'num', key:'tr2_bcPA', title:'Present worth factor', unit:'(no units)',
+     prompt:'What is the uniform-series present worth factor (P/A)?', eq:'P/A = (1 − (1 + i)⁻ⁿ) / i', answer:BC_PA, rel:0.01,
+     traps:[{id:'tr2_bcPAn', v:BC.n, lab:'Ignored discounting of future benefits', msg:'Future money is worth less today; the factor is below n.'}],
+     hint:'(1 − 1.06⁻²⁰)/0.06.'},
+    {type:'num', key:'tr2_bcPV', title:'Present value of benefits', unit:'million',
+     prompt:'What is the present value of the benefits?', eq:'PV = B × P/A', answer:BC.B * BC_PA, rel:0.01,
+     traps:[{id:'tr2_bcPVn', v:BC.B * BC.n, lab:'Added benefits without discounting', msg:'Discount with the P/A factor.'}],
+     hint:'12 × P/A.'},
+    {type:'num', key:'tr2_bcR', title:'Benefit–cost ratio', unit:'(no units)',
+     prompt:'What is the benefit–cost ratio?', eq:'B/C = PV<sub>benefits</sub> / cost', answer:BC.B * BC_PA / BC.C, rel:0.01,
+     traps:[{id:'tr2_bcRinv', v:BC.C / (BC.B * BC_PA), lab:'Inverted the benefit–cost ratio', msg:'Benefits over costs.'}],
+     hint:'PV / 100.'}],
+   debrief:`B/C ≈ ${fx(BC.B * BC_PA / BC.C)}, so the ring road pays off. You’ve worked the whole system, from traffic flow to economics. Well done.`}
+);
+}
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).
