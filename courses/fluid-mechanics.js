@@ -629,6 +629,461 @@ const ART = {
     <text x="200" y="144" class="svgmuted">prototype</text></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+// ---- Extra levels (19–36): three more per chapter ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const TANK = {sgo:0.85, ho:2, hw:1.5};                                    // oil SG, m oil, m water
+const TANK_P = G * RHO * (TANK.sgo * TANK.ho + TANK.hw) / 1000;          // kPa
+const SG2 = {top:1, h:2, b:1.5};                                          // m below surface, m tall, m wide
+const SG2_hc = SG2.top + SG2.h / 2, SG2_A = SG2.b * SG2.h;
+const SG2_F = RHO * G * SG2_hc * SG2_A / 1000, SG2_ycp = SG2_hc + (SG2.b * SG2.h ** 3 / 12) / (SG2_hc * SG2_A);
+const LIFT = {F:200, d1:0.05, d2:0.4, up:0.1};                            // N, m, m, m
+const LIFT_R = (LIFT.d2 / LIFT.d1) ** 2;
+const RAFT = {rho:600, t:0.5, Lx:2, Ly:3};                                // kg/m³, m thick, m, m
+const RAFT_d = RAFT.rho / RHO * RAFT.t, RAFT_add = RHO * G * RAFT.Lx * RAFT.Ly * (RAFT.t - RAFT_d) / 1000;
+const BUOY = {V:0.8, m:150};                                              // m³, kg
+const BUOY_T = (RHO * BUOY.V - BUOY.m) * G;                               // N
+const PIT = {dh:0.18, b:3, y:0.8};                                        // m, m, m
+const PIT_V = Math.sqrt(2 * G * PIT.dh);
+const ORI = {h:2.5, d:0.05, Cd:0.62};
+const ORI_V = Math.sqrt(2 * G * ORI.h), ORI_Q = ORI.Cd * area(ORI.d) * ORI_V * 1000;   // m/s, L/s
+const BEND = {D:0.3, Q:0.2, p:150};                                       // m, m³/s, kPa
+const BEND_V = BEND.Q / area(BEND.D), BEND_Fx = (BEND.p * 1000 * area(BEND.D) + RHO * BEND.Q * BEND_V) / 1000;   // kN
+const BEND_R = Math.SQRT2 * BEND_Fx;
+const CART = {V:20, A:0.002, u:8};                                        // m/s, m², m/s
+const CART_F = RHO * CART.A * (CART.V - CART.u) ** 2;
+const MIN = {V:2, K:[0.5, 0.9, 0.9, 10, 1.0]};
+const MIN_hv = MIN.V ** 2 / (2 * G), MIN_K = MIN.K.reduce((a, b) => a + b, 0), MIN_hm = MIN_K * MIN_hv;
+const SER = {Q:0.04, A:{D:0.2, L:300, f:0.02}, B:{D:0.15, L:200, f:0.022}};
+const hfOf = p => { const V = SER.Q / area(p.D); return p.f * p.L / p.D * V * V / (2 * G); };
+const SER_hA = hfOf(SER.A), SER_hB = hfOf(SER.B);
+const JMP = {y1:0.3, V1:8};
+const JMP_Fr = JMP.V1 / Math.sqrt(G * JMP.y1), JMP_y2 = JMP.y1 / 2 * (Math.sqrt(1 + 8 * JMP_Fr ** 2) - 1);
+const JMP_dE = (JMP_y2 - JMP.y1) ** 3 / (4 * JMP.y1 * JMP_y2);
+const BHS = {A:2};
+const BHS_y = Math.sqrt(BHS.A / 2);
+const WEIR = {Cd:0.62, L:1.5, H:0.3};
+const WEIR_Q = WEIR.Cd * 2 / 3 * Math.sqrt(2 * G) * WEIR.L * WEIR.H ** 1.5;
+
+LEVELS.push(
+  // ===== Hydrostatics =====
+  {id:19, ch:'hyd', art:'x_tank', name:'Oil over water', tag:'Calculation',
+   tagline:'Two fluids, one pressure gauge',
+   brief:`The wave machine’s settling tank holds ${TANK.ho} m of hydraulic oil (SG ${TANK.sgo}) floating on ${TANK.hw} m of water. Layla wants the gauge pressure on the tank floor.`,
+   facts:[[`${TANK.ho} m`,`oil, SG ${TANK.sgo}`],[`${TANK.hw} m`,'water']],
+   steps:[
+    {type:'num', key:'fx_tkP', title:'Floor pressure', unit:'kPa',
+     prompt:'What is the gauge pressure at the floor?', eq:'p = Σ ρ<sub>i</sub> g h<sub>i</sub>', answer:TANK_P, rel:0.01,
+     traps:[{id:'fx_tkwater', v:G * (TANK.ho + TANK.hw), lab:'Treated a layered tank as all water', msg:'The oil is lighter than water. Use its own density for its layer.'},
+            {id:'fx_tkoil', v:G * TANK.sgo * (TANK.ho + TANK.hw), lab:'Used one density for every layer', msg:'Each layer adds ρgh with its own density.'}],
+     hint:'9.81 × (0.85 × 2 + 1 × 1.5).'},
+    {type:'num', key:'fx_tkh', title:'Equivalent water head', unit:'m',
+     prompt:'How tall a column of water alone gives the same floor pressure?', eq:'h = p / (ρ<sub>w</sub> g)', answer:TANK_P / G, rel:0.01,
+     traps:[{id:'fx_tktot', v:TANK.ho + TANK.hw, lab:'Added fluid depths without weighting by density', msg:'The oil layer counts as less water head than its depth.'}],
+     hint:'Divide by 9.81.'},
+    {type:'choice', key:'fx_tkwhy', title:'Why is the oil on top?',
+     prompt:'Why does the oil sit above the water?',
+     options:[{t:'It is less dense, so it floats', r:'ok', msg:'Right. Lighter immiscible fluids rise to the top.'},
+      {t:'Oil is pumped in last', r:'bad', lab:'Thought filling order sets fluid layering', msg:'Order doesn’t matter. Density does.'},
+      {t:'Oil has higher viscosity', r:'mid', lab:'Linked layering to viscosity', msg:'Viscosity sets how fast it separates, not which fluid ends on top.'}]}],
+   debrief:`The floor sees ${fx(TANK_P, 1)} kPa, the same as ${fx(TANK_P / G)} m of water. Add ρgh layer by layer.`},
+
+  {id:20, ch:'hyd', art:'x_gate2', name:'The submerged hatch', tag:'Calculation',
+   tagline:'Centroid depth, then the centre of pressure',
+   brief:`An inspection hatch in the lagoon wall is ${SG2.b} m wide and ${SG2.h} m tall. Its top edge is ${SG2.top} m below the water surface.`,
+   facts:[[`${SG2.b} × ${SG2.h} m`,'hatch'],[`${SG2.top} m`,'top edge depth']],
+   steps:[
+    {type:'num', key:'fx_hgF', title:'Water force', unit:'kN',
+     prompt:'What is the total water force on the hatch?', eq:'F = ρ g h<sub>c</sub> A', answer:SG2_F, rel:0.01,
+     traps:[{id:'fx_hgtop', v:RHO * G * SG2.top * SG2_A / 1000, lab:'Used the depth of the top edge instead of the centroid', msg:'Use the centroid depth: 1 + 2/2 = 2 m.'},
+            {id:'fx_hgbot', v:RHO * G * (SG2.top + SG2.h) * SG2_A / 1000, lab:'Used the depth of the bottom edge instead of the centroid', msg:'Pressure varies over the hatch. Average it at the centroid.'}],
+     hint:'h<sub>c</sub> = 2 m, A = 3 m².'},
+    {type:'num', key:'fx_hgY', title:'Centre of pressure', unit:'m',
+     prompt:'At what depth does the resultant act?', eq:'y<sub>cp</sub> = h<sub>c</sub> + I<sub>c</sub> / (h<sub>c</sub> A)', answer:SG2_ycp, rel:0.005,
+     traps:[{id:'fx_hgcent', v:SG2_hc, lab:'Placed the centre of pressure at the centroid', msg:'Pressure grows with depth, so the resultant sits below the centroid.'}],
+     hint:'I<sub>c</sub> = b h³/12 = 1.0 m⁴.'},
+    {type:'choice', key:'fx_hgdeep', title:'Deeper hatch',
+     prompt:'If the same hatch were much deeper, what happens to the gap between centroid and centre of pressure?',
+     options:[{t:'It shrinks, because I<sub>c</sub>/(h<sub>c</sub>A) gets smaller', r:'ok', msg:'Right. Deep down the pressure is nearly uniform over the hatch.'},
+      {t:'It grows with depth', r:'bad', lab:'Thought the centre-of-pressure offset grows with depth', msg:'h<sub>c</sub> is in the denominator, so the offset shrinks.'},
+      {t:'It stays the same', r:'bad', lab:'Thought the centre-of-pressure offset is fixed by shape alone', msg:'The offset depends on depth through h<sub>c</sub>.'}]}],
+   debrief:`The hatch carries ${fx(SG2_F, 1)} kN acting ${fx(SG2_ycp, 3)} m deep. Use the centroid for the force and add I<sub>c</sub>/(h<sub>c</sub>A) for where it acts.`},
+
+  {id:21, ch:'hyd', art:'x_lift', name:'Hydraulic boat lift', tag:'Calculation',
+   tagline:'Pascal’s law at work',
+   brief:`The boat workshop has a hydraulic lift. A ${LIFT.F} N push on a ${LIFT.d1 * 1000} mm piston drives a ${LIFT.d2 * 1000} mm piston under the boat. Ignore height differences.`,
+   facts:[[`${LIFT.F} N`,'input'],[`${LIFT.d1 * 1000} mm`,'small piston'],[`${LIFT.d2 * 1000} mm`,'large piston']],
+   steps:[
+    {type:'num', key:'fx_lfF', title:'Lifting force', unit:'N',
+     prompt:'What force does the large piston deliver?', eq:'F₂ = F₁ (D₂/D₁)²', answer:LIFT.F * LIFT_R, rel:0.01,
+     traps:[{id:'fx_lfD', v:LIFT.F * LIFT.d2 / LIFT.d1, lab:'Scaled force by diameter ratio instead of area ratio', msg:'Pressure is equal, so force scales with area: diameter squared.'}],
+     hint:'(400/50)² = 64.'},
+    {type:'num', key:'fx_lfS', title:'Pump stroke', unit:'m',
+     prompt:'How far must the small piston travel in total to raise the boat 0.1 m?', eq:'s₁ = s₂ (D₂/D₁)²', answer:LIFT.up * LIFT_R, rel:0.01,
+     traps:[{id:'fx_lfSinv', v:LIFT.up / LIFT_R, lab:'Thought the small piston moves less than the large one', msg:'Volume is conserved, so the small piston moves 64 times further.'}],
+     hint:'Same volume pushed from one cylinder to the other.'},
+    {type:'choice', key:'fx_lfwhy', title:'Free energy?',
+     prompt:'Is the lift creating energy?',
+     options:[{t:'No. Force goes up 64 times, distance goes down 64 times', r:'ok', msg:'Right. Work in equals work out (less friction).'},
+      {t:'Yes, that is why hydraulics are used', r:'bad', lab:'Thought hydraulic machines create energy', msg:'They multiply force, not energy.'},
+      {t:'Only when the oil is hot', r:'bad', lab:'Linked energy gain to fluid temperature', msg:'No machine creates energy. It trades force for distance.'}]}],
+   debrief:`A ${LIFT.F} N push lifts ${fx(LIFT.F * LIFT_R, 0)} N, but the small piston moves ${fx(LIFT.up * LIFT_R, 1)} m. Pressure is the same everywhere in a connected fluid at one level.`},
+
+  // ===== Buoyancy =====
+  {id:22, ch:'buoy', art:'pontoon', name:'Timber raft ride', tag:'Calculation',
+   tagline:'How deep does it float?',
+   brief:`The rapids ride uses solid timber rafts, ${RAFT.Lx} × ${RAFT.Ly} m and ${RAFT.t} m thick, density ${RAFT.rho} kg/m³.`,
+   facts:[[`${RAFT.rho} kg/m³`,'timber'],[`${RAFT.t} m`,'thickness'],[`${RAFT.Lx} × ${RAFT.Ly} m`,'plan']],
+   steps:[
+    {type:'num', key:'fx_rfD', title:'Empty draft', unit:'m',
+     prompt:'How deep does the empty raft float?', eq:'d = (ρ<sub>raft</sub>/ρ<sub>w</sub>) · t', answer:RAFT_d, rel:0.01,
+     traps:[{id:'fx_rfinv', v:RAFT.t - RAFT_d, lab:'Gave the freeboard instead of the draft', msg:'That is the height above water. The draft is the part below.'}],
+     hint:'Floating: weight = weight of displaced water.'},
+    {type:'num', key:'fx_rfL', title:'Load to sink it flush', unit:'kN',
+     prompt:'What extra load would push the raft down until its deck is level with the water?', eq:'ΔW = ρ<sub>w</sub> g A (t − d)', answer:RAFT_add, rel:0.01,
+     traps:[{id:'fx_rffull', v:RHO * G * RAFT.Lx * RAFT.Ly * RAFT.t / 1000, lab:'Used the whole raft volume instead of the extra volume submerged', msg:'The raft’s own weight already uses part of the buoyancy.'}],
+     hint:'Only the 0.2 m of freeboard adds buoyancy.'},
+    {type:'choice', key:'fx_rfsea', title:'Seawater',
+     prompt:'If the same raft floated in seawater (1025 kg/m³), its draft would…',
+     options:[{t:'decrease slightly', r:'ok', msg:'Right. Denser water gives more buoyancy per metre of draft.'},
+      {t:'increase slightly', r:'bad', lab:'Thought denser water makes things float lower', msg:'Denser water lifts more, so less draft is needed.'},
+      {t:'stay the same', r:'bad', lab:'Ignored fluid density in floating draft', msg:'Draft depends on the density ratio.'}]}],
+   debrief:`The raft floats ${fx(RAFT_d)} m deep and can take ${fx(RAFT_add, 1)} kN before the deck goes under.`},
+
+  {id:23, ch:'buoy', art:'x_buoy', name:'Buoy on a chain', tag:'Calculation',
+   tagline:'Held under by its anchor',
+   brief:`A marker buoy with volume ${BUOY.V} m³ and mass ${BUOY.m} kg is held fully under water by a vertical anchor chain at high tide.`,
+   facts:[[`${BUOY.V} m³`,'volume'],[`${BUOY.m} kg`,'mass']],
+   steps:[
+    {type:'num', key:'fx_byT', title:'Chain tension', unit:'N',
+     prompt:'What is the tension in the chain?', eq:'T = ρ g V − m g', answer:BUOY_T, rel:0.01,
+     traps:[{id:'fx_byFB', v:RHO * G * BUOY.V, lab:'Forgot to subtract the buoy’s own weight', msg:'The buoy’s weight helps hold it down. Subtract m g.'},
+            {id:'fx_bykg', v:RHO * BUOY.V - BUOY.m, lab:'Gave the answer in kilograms instead of newtons', msg:'Multiply by g to get a force.'}],
+     hint:'Buoyancy up, weight and chain down.'},
+    {type:'num', key:'fx_byfrac', title:'If the chain snaps', unit:'%',
+     prompt:'If the chain snaps, what percentage of the buoy’s volume stays under water?', eq:'V<sub>sub</sub>/V = m / (ρ V)', answer:BUOY.m / (RHO * BUOY.V) * 100, rel:0.01,
+     traps:[{id:'fx_byabove', v:100 - BUOY.m / (RHO * BUOY.V) * 100, lab:'Gave the fraction above water instead of below', msg:'The question asks for the submerged part.'}],
+     hint:'150 / 800.'},
+    {type:'choice', key:'fx_bydeep', title:'Deeper at high tide',
+     prompt:'At an even higher tide the buoy is pulled 1 m deeper. The chain tension…',
+     options:[{t:'stays the same, since buoyancy doesn’t depend on depth once fully submerged', r:'ok', msg:'Right. Same displaced volume, same buoyancy.'},
+      {t:'rises because pressure is higher deeper down', r:'bad', lab:'Thought buoyancy increases with depth for a submerged body', msg:'Pressure rises on top and bottom equally, so the net force doesn’t change.'},
+      {t:'falls', r:'bad', lab:'Thought buoyancy falls with depth', msg:'For an incompressible buoy, buoyancy is constant once submerged.'}]}],
+   debrief:`The chain holds ${fx(BUOY_T, 0)} N. Free, the buoy floats with ${fx(BUOY.m / (RHO * BUOY.V) * 100, 1)}% under water.`},
+
+  {id:24, ch:'buoy', art:'block', name:'Sink or float?', tag:'Concepts',
+   tagline:'Archimedes in one rule',
+   brief:'A school group visits the park’s science corner. Layla asks you to run the floating quiz.',
+   facts:[['1000 kg/m³','fresh water'],['F<sub>B</sub> = ρ g V<sub>disp</sub>','Archimedes']],
+   steps:[
+    {type:'match', key:'fx_sfmatch', title:'What does it do?',
+     prompt:'Each object is dropped into fresh water. What happens?', choices:['Floats','Sinks','Hovers'],
+     items:[{t:'Ice, 917 kg/m³', ans:'Floats'},{t:'Concrete, 2400 kg/m³', ans:'Sinks'},{t:'Sealed drum averaging 1000 kg/m³', ans:'Hovers'},{t:'Pine, 500 kg/m³', ans:'Floats'}],
+     okMsg:'Right. Compare the object’s average density with the water’s.', lab:'Misjudged floating from density'},
+    {type:'multi', key:'fx_sfrules', title:'Buoyancy facts',
+     prompt:'Which statements are true?',
+     options:[{t:'Buoyancy equals the weight of fluid displaced', ok:true},{t:'A steel ship floats because its average density is less than water', ok:true},{t:'Heavier objects always feel more buoyancy', ok:false, lab:'Linked buoyancy to the object’s weight rather than its displaced volume'},{t:'A floating body displaces its own weight of fluid', ok:true}],
+     okMsg:'Right. Buoyancy depends on displaced volume, not on what the object is made of.', missLab:'Missed facts about buoyancy'},
+    {type:'choice', key:'fx_sfice', title:'Melting ice',
+     prompt:'An ice cube floats in a full glass of water. When it melts, the water level…',
+     options:[{t:'stays the same', r:'ok', msg:'Right. The ice already displaced exactly its own weight of water.'},
+      {t:'rises and spills over', r:'bad', lab:'Thought melting floating ice raises the water level', msg:'The meltwater fills exactly the volume the ice displaced.'},
+      {t:'drops', r:'bad', lab:'Thought melting floating ice lowers the water level', msg:'The meltwater exactly fills the hole the ice made.'}]}],
+   debrief:'Average density decides floating. Buoyancy equals the weight of displaced fluid, whatever the object is made of.'},
+
+  // ===== Bernoulli =====
+  {id:25, ch:'bern', art:'x_pitot', name:'Pitot tube on the lazy river', tag:'Calculation',
+   tagline:'Turn a height into a speed',
+   brief:`To check the lazy river’s current, you dip a Pitot tube facing upstream. The water in it rises ${PIT.dh * 100} cm above the river surface. The channel is ${PIT.b} m wide and ${PIT.y} m deep.`,
+   facts:[[`${PIT.dh * 100} cm`,'Pitot rise'],[`${PIT.b} m`,'width'],[`${PIT.y} m`,'depth']],
+   steps:[
+    {type:'num', key:'fx_ptV', title:'Current speed', unit:'m/s',
+     prompt:'What is the water speed at the tube?', eq:'V = √(2gΔh)', answer:PIT_V, rel:0.01,
+     traps:[{id:'fx_ptno2', v:Math.sqrt(G * PIT.dh), lab:'Dropped the 2 in V = √(2gh)', msg:'Velocity head is V²/2g, so V = √(2gΔh).'},
+            {id:'fx_ptcm', v:Math.sqrt(2 * G * PIT.dh * 100), lab:'Used centimetres in a formula expecting metres', msg:'Convert 18 cm to 0.18 m first.'}],
+     hint:'2 × 9.81 × 0.18, then square root.'},
+    {type:'num', key:'fx_ptQ', title:'Flow rate', unit:'m³/s',
+     prompt:'Assume this speed is the mean speed. What is the flow?', eq:'Q = V · b · y', answer:PIT_V * PIT.b * PIT.y, rel:0.01,
+     traps:[{id:'fx_ptQb', v:PIT_V * PIT.b, lab:'Multiplied speed by width only, not by area', msg:'Q = V × area = V × width × depth.'}],
+     hint:'Area 2.4 m².'},
+    {type:'choice', key:'fx_ptwhy', title:'Surface reading',
+     prompt:'The Pitot reading is taken near the surface. Is the mean speed likely higher or lower?',
+     options:[{t:'Lower, because friction slows the water near the bed and walls', r:'ok', msg:'Right. The mean is usually about 80–90% of the surface speed.'},
+      {t:'Higher, because deeper water is under more pressure', r:'bad', lab:'Thought higher pressure means higher speed in a channel', msg:'Hydrostatic pressure doesn’t speed the water up. Bed friction slows it.'},
+      {t:'Exactly the same everywhere', r:'mid', lab:'Assumed a uniform velocity profile', msg:'Real channels have slower water near the boundaries.'}]}],
+   debrief:`The river runs at about ${fx(PIT_V)} m/s, roughly ${fx(PIT_V * PIT.b * PIT.y)} m³/s. A Pitot tube turns velocity head into a height you can see.`},
+
+  {id:26, ch:'bern', art:'x_tank', name:'Drain the splash tank', tag:'Calculation',
+   tagline:'Torricelli and the vena contracta',
+   brief:`The splash tank has a ${ORI.d * 1000} mm sharp-edged orifice in its side, ${ORI.h} m below the water surface. Its discharge coefficient is ${ORI.Cd}.`,
+   facts:[[`${ORI.h} m`,'head'],[`${ORI.d * 1000} mm`,'orifice'],[`${ORI.Cd}`,'C<sub>d</sub>']],
+   steps:[
+    {type:'num', key:'fx_orV', title:'Ideal jet speed', unit:'m/s',
+     prompt:'What is the ideal jet speed?', eq:'V = √(2gh)', answer:ORI_V, rel:0.01,
+     traps:[{id:'fx_orVg', v:Math.sqrt(G * ORI.h), lab:'Dropped the 2 in Torricelli’s formula', msg:'V = √(2gh).'}],
+     hint:'√(2 × 9.81 × 2.5).'},
+    {type:'num', key:'fx_orQ', title:'Actual flow', unit:'L/s',
+     prompt:'What is the actual flow through the orifice?', eq:'Q = C<sub>d</sub> A √(2gh)', answer:ORI_Q, rel:0.01,
+     traps:[{id:'fx_orQi', v:ORI_Q / ORI.Cd, lab:'Left out the discharge coefficient', msg:'A real orifice passes only about 62% of the ideal flow.'},
+            {id:'fx_orQm3', v:ORI_Q / 1000, lab:'Gave m³/s when L/s was asked', msg:'Multiply m³/s by 1000 to get L/s.'}],
+     hint:'A = π(0.05)²/4.'},
+    {type:'choice', key:'fx_orvc', title:'Why C<sub>d</sub> < 1?',
+     prompt:'Why is the discharge coefficient well below 1?',
+     options:[{t:'The jet contracts just outside the orifice (vena contracta), and there is a little friction', r:'ok', msg:'Right. Contraction is the main effect; C<sub>c</sub> ≈ 0.62 for a sharp edge.'},
+      {t:'Air bubbles block part of the hole', r:'bad', lab:'Blamed air for the orifice coefficient', msg:'It is mostly the jet contracting, not air.'},
+      {t:'The water is slowed by gravity in the jet', r:'bad', lab:'Thought gravity slows a horizontal jet', msg:'Gravity bends the jet down; the coefficient is about contraction.'}]}],
+   debrief:`The orifice passes about ${fx(ORI_Q, 1)} L/s. Real orifices need C<sub>d</sub>, mostly because the jet contracts.`},
+
+  {id:27, ch:'bern', art:'x_egl', name:'Energy and hydraulic grade lines', tag:'Concepts',
+   tagline:'Read the pipeline like a map',
+   brief:'Layla pins the slide tower’s pipeline profile on the wall and asks you to explain the two lines drawn above it.',
+   facts:[['EGL','z + p/ρg + V²/2g'],['HGL','z + p/ρg']],
+   steps:[
+    {type:'match', key:'fx_egmatch', title:'Gap between the lines',
+     prompt:'Match each feature on the profile to what it means.', choices:['Velocity head','Pressure head','Head loss'],
+     items:[{t:'Gap between EGL and HGL', ans:'Velocity head'},{t:'Gap between HGL and the pipe', ans:'Pressure head'},{t:'Drop in the EGL along the pipe', ans:'Head loss'}],
+     okMsg:'Right. EGL − HGL = V²/2g, HGL − z = p/ρg, and the EGL falls with friction.', lab:'Misread the energy and hydraulic grade lines'},
+    {type:'choice', key:'fx_egneg', title:'HGL below the pipe',
+     prompt:'At one high point the HGL dips below the pipe. What does that mean?',
+     options:[{t:'The pressure there is below atmospheric', r:'ok', msg:'Right. Negative gauge pressure, and a risk of air release or cavitation.'},
+      {t:'The water flows backwards', r:'bad', lab:'Read a low HGL as reversed flow', msg:'Flow follows the falling EGL, not the HGL position.'},
+      {t:'The pipe is empty', r:'bad', lab:'Read a low HGL as an empty pipe', msg:'The pipe is full; the pressure is just sub-atmospheric.'}]},
+    {type:'multi', key:'fx_egpump', title:'Pumps and turbines',
+     prompt:'Which statements are true?',
+     options:[{t:'A pump makes the EGL jump up', ok:true},{t:'A turbine makes the EGL drop suddenly', ok:true},{t:'The EGL can rise along a plain pipe with no pump', ok:false, lab:'Thought energy can rise in a pipe without a pump'},{t:'Where the pipe narrows, the HGL drops closer to the pipe even with little loss', ok:true}],
+     okMsg:'Right. Pumps add head, turbines take it, and faster flow trades pressure head for velocity head.', missLab:'Missed how pumps, turbines and contractions show on the grade lines'}],
+   debrief:'The EGL only falls, except at pumps. The HGL sits one velocity head below it, and where it drops under the pipe the pressure is negative.'},
+
+  // ===== Momentum =====
+  {id:28, ch:'mom', art:'x_bend', name:'Thrust block at the bend', tag:'Calculation',
+   tagline:'Pressure plus momentum',
+   brief:`The main supply turns 90° in the horizontal plane. The pipe is ${BEND.D * 1000} mm, carrying ${BEND.Q} m³/s at ${BEND.p} kPa gauge. Ignore losses, so the pressure is the same at both ends.`,
+   facts:[[`${BEND.D * 1000} mm`,'pipe'],[`${BEND.Q} m³/s`,'flow'],[`${BEND.p} kPa`,'pressure']],
+   steps:[
+    {type:'num', key:'fx_bdV', title:'Velocity', unit:'m/s',
+     prompt:'What is the velocity in the pipe?', eq:'V = Q / A', answer:BEND_V, rel:0.01,
+     traps:[{id:'fx_bdVd', v:BEND.Q / (Math.PI * BEND.D ** 2), lab:'Used πD² instead of πD²/4 for pipe area', msg:'A = πD²/4.'}],
+     hint:'A = π × 0.3²/4.'},
+    {type:'num', key:'fx_bdFx', title:'Force in one direction', unit:'kN',
+     prompt:'What is the size of the force the bend needs in the x-direction (inlet direction)?', eq:'F<sub>x</sub> = pA + ρQV', answer:BEND_Fx, rel:0.01,
+     traps:[{id:'fx_bdmom', v:RHO * BEND.Q * BEND_V / 1000, lab:'Ignored pressure forces at a pipe bend', msg:'At this pressure, the pA term is far larger than the momentum term.'},
+            {id:'fx_bdpA', v:BEND.p * area(BEND.D), lab:'Ignored the momentum change at a pipe bend', msg:'Add ρQV for the change in momentum.'}],
+     hint:'pA ≈ 10.6 kN; ρQV ≈ 0.57 kN.'},
+    {type:'num', key:'fx_bdR', title:'Thrust block force', unit:'kN',
+     prompt:'The y-force is the same size. What resultant must the thrust block resist?', eq:'R = √(F<sub>x</sub>² + F<sub>y</sub>²)', answer:BEND_R, rel:0.01,
+     traps:[{id:'fx_bdR2', v:2 * BEND_Fx, lab:'Added perpendicular force components directly', msg:'Combine them with Pythagoras.'}],
+     hint:'√2 × F<sub>x</sub>.'}],
+   debrief:`The block must resist about ${fx(BEND_R, 1)} kN at 45°. In pressurised mains, the pA term usually dominates.`},
+
+  {id:29, ch:'mom', art:'plate', name:'Water cannon cart', tag:'Calculation',
+   tagline:'A jet on a moving plate',
+   brief:`The splash zone has a cart pushed by a water jet. The jet leaves at ${CART.V} m/s with area ${CART.A * 1e4} cm² and hits a flat plate on the cart, which is moving away at ${CART.u} m/s.`,
+   facts:[[`${CART.V} m/s`,'jet'],[`${CART.A * 1e4} cm²`,'jet area'],[`${CART.u} m/s`,'cart speed']],
+   steps:[
+    {type:'num', key:'fx_ctF2', title:'Force on the plate', unit:'N',
+     prompt:'What force does the jet put on the moving plate?', eq:'F = ρ A (V − u)²', answer:CART_F, rel:0.01,
+     traps:[{id:'fx_ctfix', v:RHO * CART.A * CART.V ** 2, lab:'Used the fixed-plate formula for a moving plate', msg:'The plate runs away from the jet, so use the relative speed V − u.'},
+            {id:'fx_ctmix', v:RHO * CART.A * CART.V * (CART.V - CART.u), lab:'Mixed absolute and relative speeds in the jet momentum', msg:'Both the mass flow hitting the plate and the speed change use V − u.'}],
+     hint:'Relative speed 12 m/s.'},
+    {type:'num', key:'fx_ctP', title:'Power to the cart', unit:'W',
+     prompt:'What power does the jet deliver to the cart?', eq:'P = F · u', answer:CART_F * CART.u, rel:0.01,
+     traps:[{id:'fx_ctPV', v:CART_F * CART.V, lab:'Used jet speed instead of plate speed for power', msg:'Power is the force times the speed of the thing being pushed.'}],
+     hint:'Multiply by 8 m/s.'},
+    {type:'choice', key:'fx_ctbest', title:'Best plate speed',
+     prompt:'For a single moving flat plate, power peaks when u is…',
+     options:[{t:'one third of the jet speed', r:'ok', msg:'Right. P ∝ u(V − u)², which peaks at u = V/3.'},
+      {t:'equal to the jet speed', r:'bad', lab:'Thought a plate matching the jet speed gets most power', msg:'At u = V the jet can’t catch the plate, so F = 0.'},
+      {t:'zero', r:'bad', lab:'Thought a stationary plate gets most power', msg:'A still plate feels the most force but does no work.'}]}],
+   debrief:`The cart feels ${fx(CART_F, 0)} N and gains ${fx(CART_F * CART.u, 0)} W. Always use the relative velocity for moving vanes.`},
+
+  {id:30, ch:'mom', art:'cv', name:'Momentum puzzles', tag:'Concepts',
+   tagline:'Sprinklers, rockets and fire hoses',
+   brief:'During a staff barbecue, Layla throws momentum puzzles at the engineers. You’re up.',
+   facts:[['ΣF = ρQ(V<sub>out</sub> − V<sub>in</sub>)','steady flow']],
+   steps:[
+    {type:'choice', key:'fx_mpspr', title:'Lawn sprinkler',
+     prompt:'An S-shaped lawn sprinkler sprays water backwards from both arms. Which way does it spin?',
+     options:[{t:'Opposite to the jets', r:'ok', msg:'Right. The jets push back on the arms, like a rocket.'},
+      {t:'With the jets', r:'bad', lab:'Thought a reaction jet pushes its source along with it', msg:'The arm feels the reaction, opposite to the jet.'},
+      {t:'It doesn’t spin', r:'bad', lab:'Ignored jet reaction forces', msg:'Each jet carries momentum away, so the arm feels a force.'}]},
+    {type:'multi', key:'fx_mphose', title:'Fire hose',
+     prompt:'Firefighters brace against a hose. Which statements are true?',
+     options:[{t:'The nozzle pulls backwards on the hands', ok:true},{t:'A smaller nozzle at the same flow gives a bigger reaction', ok:true},{t:'There’s no force if the hose is straight', ok:false, lab:'Thought a straight nozzle has no reaction force'},{t:'Doubling flow at the same nozzle quadruples the jet’s momentum flux', ok:true}],
+     okMsg:'Right. Momentum flux ρQV = ρQ²/A rises fast with flow.', missLab:'Missed facts about nozzle reactions'},
+    {type:'match', key:'fx_mpterms', title:'Control volume terms',
+     prompt:'Match each term in the momentum equation.', choices:['Surface force','Body force','Momentum flux'],
+     items:[{t:'Pressure on the inlet face', ans:'Surface force'},{t:'Weight of water inside', ans:'Body force'},{t:'ρQV leaving the outlet', ans:'Momentum flux'},{t:'Wall reaction on the fluid', ans:'Surface force'}],
+     okMsg:'Right. Surface forces act on the boundary, body forces on the mass, and momentum flux crosses the boundary.', lab:'Mixed up the terms in the momentum equation'}],
+   debrief:'Jets push back on whatever launches them. In the momentum equation, sum surface and body forces and balance them against the momentum flux.'},
+
+  // ===== Pipe flow =====
+  {id:31, ch:'pipe', art:'x_valve', name:'Fittings add up', tag:'Calculation',
+   tagline:'Minor losses are not always minor',
+   brief:`A short pipe to the kids’ splash pad carries water at ${MIN.V} m/s through an entrance (K = 0.5), two elbows (K = 0.9 each), a globe valve (K = 10) and an exit (K = 1.0).`,
+   facts:[[`${MIN.V} m/s`,'velocity'],[`${MIN_K}`,'total K']],
+   steps:[
+    {type:'num', key:'fx_mlhv', title:'Velocity head', unit:'m',
+     prompt:'What is the velocity head?', eq:'h<sub>v</sub> = V²/2g', answer:MIN_hv, rel:0.01,
+     traps:[{id:'fx_mlhvg', v:MIN.V ** 2 / G, lab:'Dropped the 2 in the velocity head', msg:'h<sub>v</sub> = V²/(2g).'}],
+     hint:'4 / 19.62.'},
+    {type:'num', key:'fx_mlhm', title:'Total minor loss', unit:'m',
+     prompt:'What is the total minor head loss?', eq:'h<sub>m</sub> = ΣK · V²/2g', answer:MIN_hm, rel:0.01,
+     traps:[{id:'fx_mlone', v:(MIN_K - 0.9) * MIN_hv, lab:'Counted a repeated fitting only once', msg:'There are two elbows.'},
+            {id:'fx_mlnoV', v:MIN_K, lab:'Added K values without multiplying by the velocity head', msg:'K is dimensionless; multiply by V²/2g for metres.'}],
+     hint:'ΣK = 13.3.'},
+    {type:'choice', key:'fx_mlbig', title:'Biggest saving',
+     prompt:'Which change would cut the loss the most?',
+     options:[{t:'Swap the globe valve for a gate valve (K ≈ 0.2 open)', r:'ok', msg:'Right. The globe valve is three quarters of the total.'},
+      {t:'Round the pipe entrance', r:'mid', lab:'Targeted a small loss instead of the dominant one', msg:'That saves about 0.4 of 13.3. The valve is the big one.'},
+      {t:'Remove the exit loss', r:'bad', lab:'Thought the exit loss can be designed away', msg:'The exit always loses the velocity head into the receiving water.'}]}],
+   debrief:`The fittings cost ${fx(MIN_hm)} m of head, mostly at the globe valve. On short pipes, minor losses can beat friction.`},
+
+  {id:32, ch:'pipe', art:'x_valve', name:'Pipes in series', tag:'Calculation',
+   tagline:'Same flow, different losses',
+   brief:`Water for the wave pool runs ${SER.Q * 1000} L/s through ${SER.A.L} m of ${SER.A.D * 1000} mm pipe (f = ${SER.A.f}), then ${SER.B.L} m of ${SER.B.D * 1000} mm pipe (f = ${SER.B.f}).`,
+   facts:[[`${SER.Q * 1000} L/s`,'flow'],[`${SER.A.D * 1000} mm × ${SER.A.L} m`,'pipe A'],[`${SER.B.D * 1000} mm × ${SER.B.L} m`,'pipe B']],
+   steps:[
+    {type:'num', key:'fx_srA', title:'Loss in pipe A', unit:'m',
+     prompt:'What is the friction loss in pipe A?', eq:'h<sub>f</sub> = f (L/D) V²/2g', answer:SER_hA, rel:0.01,
+     traps:[{id:'fx_srAD', v:SER.A.f * SER.A.L / (SER.A.D * 1000) * (SER.Q / area(SER.A.D)) ** 2 / (2 * G), lab:'Used the diameter in mm in Darcy–Weisbach', msg:'Keep L and D in the same units: metres.'}],
+     hint:'V<sub>A</sub> = 0.04 / (π 0.2²/4).'},
+    {type:'num', key:'fx_srB', title:'Loss in pipe B', unit:'m',
+     prompt:'What is the friction loss in pipe B?', eq:'h<sub>f</sub> = f (L/D) V²/2g', answer:SER_hB, rel:0.01,
+     traps:[{id:'fx_srBV', v:SER.B.f * SER.B.L / SER.B.D * (SER.Q / area(SER.A.D)) ** 2 / (2 * G), lab:'Kept the same velocity in a smaller pipe in series', msg:'Same flow in a smaller pipe means a higher velocity.'}],
+     hint:'V<sub>B</sub> ≈ 2.26 m/s.'},
+    {type:'num', key:'fx_srT', title:'Total loss', unit:'m',
+     prompt:'What is the total friction loss?', eq:'h<sub>f</sub> = h<sub>A</sub> + h<sub>B</sub>', answer:SER_hA + SER_hB, rel:0.01,
+     traps:[{id:'fx_sravg', v:(SER_hA + SER_hB) / 2, lab:'Averaged series head losses instead of adding them', msg:'In series, losses add.'}],
+     hint:'Add them.'}],
+   debrief:`Pipe A loses ${fx(SER_hA)} m and pipe B ${fx(SER_hB)} m. In series, the flow is shared and the losses add. The small pipe costs the most.`},
+
+  {id:33, ch:'pipe', art:'x_valve', name:'Reading the Moody chart', tag:'Concepts',
+   tagline:'Rough, smooth, laminar',
+   brief:'A new graduate asks you how the Moody chart works. Layla suggests you teach it with a few questions.',
+   facts:[['f = 64/Re','laminar'],['ε/D','relative roughness']],
+   steps:[
+    {type:'match', key:'fx_mdzone', title:'Which zone?',
+     prompt:'Match each flow to its region of the Moody chart.', choices:['Laminar','Transition','Fully rough turbulent'],
+     items:[{t:'Re = 1200', ans:'Laminar'},{t:'Re = 3000', ans:'Transition'},{t:'Re = 5 × 10⁶ in an old cast-iron main', ans:'Fully rough turbulent'}],
+     okMsg:'Right. Below about 2000 is laminar; very high Re in rough pipe is fully rough.', lab:'Placed a flow in the wrong Moody region'},
+    {type:'choice', key:'fx_mdrough', title:'Fully rough flow',
+     prompt:'In fully rough turbulent flow, the friction factor depends on…',
+     options:[{t:'relative roughness only', r:'ok', msg:'Right. The curves go flat; Re no longer matters.'},
+      {t:'Reynolds number only', r:'bad', lab:'Thought fully rough f depends on Re', msg:'That is laminar (64/Re). Fully rough depends on ε/D.'},
+      {t:'pipe length', r:'bad', lab:'Thought f depends on pipe length', msg:'Length enters h<sub>f</sub>, not f.'}]},
+    {type:'multi', key:'fx_mdtrue', title:'True statements',
+     prompt:'Which are true?',
+     options:[{t:'Old pipes get rougher, raising f', ok:true},{t:'Laminar f does not depend on roughness', ok:true},{t:'Doubling velocity in laminar flow doubles the head loss', ok:true},{t:'Smooth pipes have f = 0', ok:false, lab:'Thought smooth pipes have zero friction'}],
+     okMsg:'Right. Even smooth pipes have viscous friction.', missLab:'Missed facts about the friction factor'}],
+   debrief:'Laminar f = 64/Re ignores roughness. Fully rough f ignores Re. In between, use Colebrook or Swamee–Jain.'},
+
+  // ===== Open channels =====
+  {id:34, ch:'open', art:'jump', name:'The stilling basin', tag:'Calculation',
+   tagline:'How high does the jump stand?',
+   brief:`Flood water enters the stilling basin below the wadi spillway at ${JMP.V1} m/s and ${JMP.y1} m deep. A hydraulic jump forms.`,
+   facts:[[`${JMP.y1} m`,'y₁'],[`${JMP.V1} m/s`,'V₁']],
+   steps:[
+    {type:'num', key:'fx_jpFr', title:'Upstream Froude number', unit:'(no units)',
+     prompt:'What is Fr₁?', eq:'Fr = V / √(g y)', answer:JMP_Fr, rel:0.01,
+     traps:[{id:'fx_jpFr2', v:JMP.V1 ** 2 / (G * JMP.y1), lab:'Gave Fr² instead of Fr', msg:'Take the square root: Fr = V/√(gy).'}],
+     hint:'8 / √(9.81 × 0.3).'},
+    {type:'num', key:'fx_jpy2', title:'Depth after the jump', unit:'m',
+     prompt:'What is the depth just after the jump?', eq:'y₂ = (y₁/2)(√(1 + 8Fr₁²) − 1)', answer:JMP_y2, rel:0.01,
+     traps:[{id:'fx_jpy2n', v:JMP.y1 * (Math.sqrt(1 + 8 * JMP_Fr ** 2) - 1), lab:'Dropped the ½ in the conjugate depth equation', msg:'The formula has y₁/2 in front.'}],
+     hint:'Use your Fr₁.'},
+    {type:'num', key:'fx_jpdE', title:'Energy lost', unit:'m',
+     prompt:'How much head does the jump dissipate?', eq:'ΔE = (y₂ − y₁)³ / (4 y₁ y₂)', answer:JMP_dE, rel:0.01,
+     traps:[{id:'fx_jpdy', v:JMP_y2 - JMP.y1, lab:'Took the depth change as the energy loss', msg:'Use the jump energy-loss formula.'}],
+     hint:'(y₂ − y₁)³ / (4 y₁ y₂).'}],
+   debrief:`The jump stands ${fx(JMP_y2)} m deep and burns ${fx(JMP_dE)} m of head. That is why stilling basins protect the channel downstream.`},
+
+  {id:35, ch:'open', art:'x_rect', name:'Cheapest lined channel', tag:'Calculation',
+   tagline:'The best hydraulic section',
+   brief:`The overflow channel needs a flow area of ${BHS.A} m². Concrete lining is expensive, so Layla wants the rectangular shape with the least wetted perimeter.`,
+   facts:[[`${BHS.A} m²`,'area needed'],['b = 2y','best rectangle']],
+   steps:[
+    {type:'num', key:'fx_bhy', title:'Depth', unit:'m',
+     prompt:'For the best rectangular section (b = 2y), what depth gives 2 m² of area?', eq:'A = 2y²', answer:BHS_y, rel:0.01,
+     traps:[{id:'fx_bhsq', v:Math.sqrt(BHS.A), lab:'Used a square section instead of the best rectangle', msg:'For a rectangle, the best shape is twice as wide as deep, not square.'}],
+     hint:'2y² = 2.'},
+    {type:'num', key:'fx_bhR', title:'Hydraulic radius', unit:'m',
+     prompt:'What is the hydraulic radius?', eq:'R = A / P = y/2', answer:BHS_y / 2, rel:0.01,
+     traps:[{id:'fx_bhRy', v:BHS_y, lab:'Took the hydraulic radius as the flow depth', msg:'R = A/P. For the best rectangle that is y/2.'}],
+     hint:'P = b + 2y = 4 m.'},
+    {type:'choice', key:'fx_bhbest', title:'Even better?',
+     prompt:'Which shape needs the least lining for a given area?',
+     options:[{t:'A semicircle', r:'ok', msg:'Right. A half-hexagon is the best trapezoid, but a semicircle beats them all.'},
+      {t:'A wide, shallow rectangle', r:'bad', lab:'Thought wide shallow channels minimise perimeter', msg:'Wide and shallow has a large perimeter for its area.'},
+      {t:'A tall, narrow slot', r:'bad', lab:'Thought deep narrow channels minimise perimeter', msg:'Tall and narrow also has a large perimeter.'}]}],
+   debrief:`A ${fx(2 * BHS_y)} m wide, ${fx(BHS_y)} m deep channel gives 2 m² with the least lining. Less perimeter means less friction and less concrete.`},
+
+  {id:36, ch:'open', art:'x_weir', name:'Weir at the lagoon outlet', tag:'Calculation',
+   tagline:'Measure flow with a notch',
+   brief:`The lagoon spills over a sharp-crested rectangular weir ${WEIR.L} m long. The water stands ${WEIR.H} m above the crest. Use C<sub>d</sub> = ${WEIR.Cd}.`,
+   facts:[[`${WEIR.L} m`,'crest length'],[`${WEIR.H} m`,'head'],[`${WEIR.Cd}`,'C<sub>d</sub>']],
+   steps:[
+    {type:'num', key:'fx_wrQ', title:'Flow over the weir', unit:'m³/s',
+     prompt:'What is the flow?', eq:'Q = C<sub>d</sub> (2/3) √(2g) L H<sup>3/2</sup>', answer:WEIR_Q, rel:0.01,
+     traps:[{id:'fx_wrH1', v:WEIR.Cd * 2 / 3 * Math.sqrt(2 * G) * WEIR.L * WEIR.H, lab:'Used H instead of H<sup>3/2</sup> in the weir equation', msg:'Weir flow goes with H<sup>1.5</sup>.'},
+            {id:'fx_wr23', v:WEIR_Q * 1.5, lab:'Dropped the 2/3 in the weir equation', msg:'The 2/3 comes from integrating velocity over the head.'}],
+     hint:'H<sup>1.5</sup> = 0.164.'},
+    {type:'num', key:'fx_wrH2', title:'Head for double flow', unit:'m',
+     prompt:'What head would pass twice this flow?', eq:'H₂ = H₁ · 2<sup>2/3</sup>', answer:WEIR.H * 2 ** (2 / 3), rel:0.01,
+     traps:[{id:'fx_wr2H', v:2 * WEIR.H, lab:'Assumed weir flow is proportional to head', msg:'Q ∝ H<sup>1.5</sup>, so H ∝ Q<sup>2/3</sup>.'}],
+     hint:'2<sup>2/3</sup> ≈ 1.587.'},
+    {type:'choice', key:'fx_wrvent', title:'Ventilation',
+     prompt:'Why must the space under the falling nappe be open to the air?',
+     options:[{t:'Otherwise air is sucked out, the nappe clings and the calibration is wrong', r:'ok', msg:'Right. A clinging nappe passes more flow than the formula says.'},
+      {t:'To keep the fish out', r:'bad', lab:'Gave a non-hydraulic reason for weir ventilation', msg:'It is about pressure under the nappe.'},
+      {t:'It doesn’t matter', r:'bad', lab:'Ignored nappe ventilation on sharp-crested weirs', msg:'An unventilated nappe changes the flow for a given head.'}]}],
+   debrief:`The weir passes ${fx(WEIR_Q, 3)} m³/s. Weir flow goes with H<sup>1.5</sup>, which makes weirs sensitive flow meters. That’s the park finished, engineer.`}
+);
+
+Object.assign(ART, {
+  x_rect(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Best rectangular channel, twice as wide as deep">
+    <path d="M100 20 v110 h160 v-110" fill="none" stroke="var(--ink)" stroke-width="4"/>${water(102, 50, 156, 78)}
+    <text x="160" y="146" class="svgmuted">b = 2y</text><line x1="280" y1="50" x2="280" y2="128" stroke="var(--hot)"/><text x="286" y="94" class="svgmuted">y</text></svg>`; },
+  x_tank(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Tank with oil over water and an orifice">
+    <rect x="80" y="10" width="200" height="130" fill="none" stroke="var(--ink)" stroke-width="3"/>
+    <rect x="82" y="30" width="196" height="50" fill="var(--hot-soft)"/><text x="160" y="60" class="svgmuted">oil</text>
+    ${water(82, 80, 196, 58)}<text x="160" y="115" class="svgmuted">water</text>
+    ${arrow(280, 126, 340, 126, 'var(--cold)', 2)}<text x="290" y="146" class="svgmuted">outlet</text></svg>`; },
+  x_gate2(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Submerged rectangular hatch in a wall">
+    ${water(20, 20, 220, 120)}<rect x="240" y="10" width="16" height="130" fill="var(--line)"/>
+    <rect x="236" y="56" width="8" height="70" fill="var(--hot)"/>
+    ${arrow(170, 96, 232, 96)}<text x="120" y="92" class="svgmuted">F at y_cp</text>
+    <line x1="270" y1="20" x2="270" y2="56" stroke="var(--muted)"/><text x="276" y="42" class="svgmuted">top depth</text></svg>`; },
+  x_lift(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Hydraulic lift with small and large pistons">
+    <path d="M50 30 v100 h260 v-90" fill="none" stroke="var(--ink)" stroke-width="3"/>${water(52, 50, 256, 78)}
+    <rect x="50" y="40" width="30" height="10" fill="var(--ink)"/>${arrow(65, 10, 65, 38)}
+    <rect x="200" y="30" width="110" height="20" fill="var(--ink)"/><rect x="220" y="6" width="70" height="24" fill="var(--hot-soft)" stroke="var(--hot)"/>
+    <text x="232" y="22" class="svgmuted">boat</text></svg>`; },
+  x_buoy(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Buoy held under water by a chain">
+    ${water(20, 20, 320, 120)}<circle cx="180" cy="60" r="24" fill="var(--hot-soft)" stroke="var(--hot)" stroke-width="2"/>
+    <line x1="180" y1="84" x2="180" y2="136" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 3"/><rect x="164" y="134" width="32" height="10" fill="var(--ink)"/>
+    ${arrow(230, 70, 230, 34, 'var(--good)', 2)}<text x="236" y="46" class="svgmuted">F_B</text></svg>`; },
+  x_pitot(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Pitot tube facing upstream in a channel">
+    ${water(20, 60, 320, 80)}${arrow(40, 110, 120, 110, 'var(--cold)', 2)}<text x="40" y="100" class="svgmuted">V</text>
+    <path d="M150 110 h40 v-90" fill="none" stroke="var(--ink)" stroke-width="3"/><rect x="186" y="34" width="8" height="26" fill="var(--cold-soft)"/>
+    <line x1="200" y1="34" x2="200" y2="60" stroke="var(--hot)"/><text x="206" y="50" class="svgmuted">Δh</text></svg>`; },
+  x_egl(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Energy and hydraulic grade lines over a pipe">
+    <line x1="20" y1="20" x2="340" y2="44" stroke="var(--hot)" stroke-width="2"/><text x="300" y="34" class="svgmuted">EGL</text>
+    <line x1="20" y1="40" x2="340" y2="64" stroke="var(--cold)" stroke-width="2"/><text x="300" y="80" class="svgmuted">HGL</text>
+    <path d="M20 120 q80 -60 160 -20 t160 20" fill="none" stroke="var(--ink)" stroke-width="6"/><text x="30" y="140" class="svgmuted">pipe</text></svg>`; },
+  x_bend(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Horizontal 90 degree pipe bend with a thrust block">
+    <path d="M20 100 h140 a40 40 0 0 0 40 -40 v-50" fill="none" stroke="var(--ink)" stroke-width="16"/>
+    <path d="M20 100 h140 a40 40 0 0 0 40 -40 v-50" fill="none" stroke="var(--cold-soft)" stroke-width="10"/>
+    <rect x="196" y="96" width="60" height="40" fill="var(--line)"/>${arrow(200, 100, 250, 140, 'var(--hot)', 3)}<text x="262" y="132" class="svgmuted">thrust</text></svg>`; },
+  x_valve(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Pipe with elbows and a valve">
+    <path d="M20 110 h90 v-60 h120 v60 h110" fill="none" stroke="var(--ink)" stroke-width="10"/>
+    <path d="M20 110 h90 v-60 h120 v60 h110" fill="none" stroke="var(--cold-soft)" stroke-width="6"/>
+    <polygon points="160,38 200,62 200,38 160,62" fill="var(--hot)"/><text x="160" y="30" class="svgmuted">valve</text></svg>`; },
+  x_weir(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Sharp-crested weir with head H">
+    ${water(20, 50, 180, 90)}<rect x="200" y="80" width="8" height="60" fill="var(--ink)"/>
+    <path d="M200 50 q30 0 50 90" fill="none" stroke="var(--cold)" stroke-width="4"/>
+    <line x1="150" y1="50" x2="150" y2="80" stroke="var(--hot)"/><text x="156" y="70" class="svgmuted">H</text></svg>`; }
+});
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).

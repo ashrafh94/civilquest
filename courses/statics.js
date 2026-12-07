@@ -682,6 +682,464 @@ const ART = {
     <text x="${x0 + 50}" y="${y0 - 6}" class="svgmuted">20°</text><text x="20" y="20" class="svgtext">μs = 0.3</text></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+// ---- Extra levels (19–36): three more per chapter ----
+const X3 = {T:2.6, v:[3, 4, 12]};                                        // kN, m (anchor to tower top)
+const X3_L = Math.hypot(...X3.v), X3_Fz = X3.T * X3.v[2] / X3_L, X3_thz = deg(Math.acos(X3.v[2] / X3_L));
+const DOT = {u1:[3, 4, 0], u2:[0, 4, 3], F:500};
+const DOT_c = (DOT.u1[0] * DOT.u2[0] + DOT.u1[1] * DOT.u2[1] + DOT.u1[2] * DOT.u2[2]) / 25, DOT_th = deg(Math.acos(DOT_c));
+const BT = {W:1.8, n:4, lift:2};                                         // kN, rope segments on moving block, m
+const SR = {W:800, a:25};                                                 // N, degrees
+const CRS = {r:[2, 0, 4], F:[0, 300, 0]};                                 // m, N
+const CRS_M = [CRS.r[1] * CRS.F[2] - CRS.r[2] * CRS.F[1], CRS.r[2] * CRS.F[0] - CRS.r[0] * CRS.F[2], CRS.r[0] * CRS.F[1] - CRS.r[1] * CRS.F[0]];
+const CRS_MAG = Math.hypot(...CRS_M);
+const FC = {F:5, h:3.5, M2:10};                                           // kN, m, kN·m
+const SPK = [[0, 4], [3, 6], [7, 2], [10, 8]];                            // m, kN
+const SPK_R = SPK.reduce((s, [, F]) => s + F, 0), SPK_X = SPK.reduce((s, [x, F]) => s + x * F, 0) / SPK_R;
+const OH = {w:3, L:8, b:6, P:5};                                          // kN/m over full length, m, support B at m, kN at tip
+const OH_RB = (OH.w * OH.L * OH.L / 2 + OH.P * OH.L) / OH.b, OH_RA = OH.w * OH.L + OH.P - OH_RB;
+const BOOM = {L:4, h:3, P:6};                                             // m, m, kN
+const BOOM_s = BOOM.h / Math.hypot(BOOM.L, BOOM.h), BOOM_c = BOOM.L / Math.hypot(BOOM.L, BOOM.h);
+const BOOM_T = BOOM.P / BOOM_s, BOOM_Ax = BOOM_T * BOOM_c;
+const JT = {P:12, a:30};                                                  // kN, degrees
+const JT_CB = JT.P / sin(JT.a), JT_CA = JT_CB * cos(JT.a);
+const CUT = {F:150, a:400, b:25};                                         // N, mm, mm
+const TRAP = {w1:2, w2:5, L:6};                                           // kN/m, kN/m, m
+const TRAP_R = (TRAP.w1 + TRAP.w2) / 2 * TRAP.L;
+const TRAP_X = (TRAP.w1 * TRAP.L * TRAP.L / 2 + (TRAP.w2 - TRAP.w1) * TRAP.L / 2 * (2 * TRAP.L / 3)) / TRAP_R;
+const PL = {b:300, t:20, d:160};                                          // mm, mm, mm
+const PL_Iflat = PL.b * PL.t ** 3 / 12, PL_Iedge = PL.t * PL.b ** 3 / 12, PL_Ibu = 2 * (PL_Iflat + PL.b * PL.t * PL.d ** 2);
+const BOL = {mu:0.25, turns:2, T2:5000};                                  // -, full turns, N
+const BOL_E = Math.exp(BOL.mu * 2 * Math.PI * BOL.turns), BOL_T1 = BOL.T2 / BOL_E;
+const fx = (v, d = 2) => (+v).toFixed(d);
+
+LEVELS.push(
+  // ===== 1. Forces as vectors =====
+  {id:19, ch:'vec', art:'x_space', name:'Guy wire in 3D', tag:'Calculation',
+   tagline:'Day 2: the delay tower goes up',
+   brief:`The sound delay tower needs a guy wire. It runs from the tower top down to a ground anchor. From the anchor, the tower top is ${X3.v[0]} m east, ${X3.v[1]} m north and ${X3.v[2]} m up. Rana tensions the wire to ${X3.T} kN.`,
+   facts:[[`${X3.v.join(', ')} m`,'x, y, z from anchor to top'],[`${X3.T} kN`,'wire tension']],
+   steps:[
+    {type:'num', key:'sx_3dL', title:'Wire length', unit:'m',
+     prompt:'How long is the guy wire?', eq:'L = √(x² + y² + z²)', answer:X3_L, rel:0.01,
+     traps:[{id:'sx_3dsum', v:X3.v[0] + X3.v[1] + X3.v[2], lab:'Added coordinate distances instead of using Pythagoras in 3D', msg:'Coordinates are perpendicular. Square, add and take the root.'}],
+     hint:'3² + 4² + 12² is a perfect square.'},
+    {type:'num', key:'sx_3dFz', title:'Vertical component', unit:'kN',
+     prompt:'What is the vertical (z) component of the wire tension?', eq:'F<sub>z</sub> = T · z / L', answer:X3_Fz, rel:0.01,
+     traps:[{id:'sx_3dFzsum', v:X3.T * X3.v[2] / (X3.v[0] + X3.v[1] + X3.v[2]), lab:'Built a unit vector from the sum of coordinates instead of the length', msg:'The unit vector divides each coordinate by the true length, 13 m.'},
+            {id:'sx_3dFzT', v:X3.T, lab:'Took the whole tension as the vertical component', msg:'Only part of the tension acts vertically. Multiply by the direction cosine z/L.'}],
+     hint:'Direction cosine cos γ = z / L.'},
+    {type:'num', key:'sx_3dth', title:'Angle from vertical', unit:'°',
+     prompt:'What angle does the wire make with the vertical z-axis?', eq:'γ = cos⁻¹(z / L)', answer:X3_thz, abs:0.3,
+     traps:[{id:'sx_3dcomp', v:90 - X3_thz, abs:0.3, lab:'Gave the angle from the ground instead of from the axis asked', msg:'That is the angle above the ground. The question asks for the angle from the vertical.'}],
+     hint:'cos γ = 12/13.'}],
+   debrief:`The wire is ${fx(X3_L, 1)} m long and pulls down on the tower top with ${fx(X3_Fz)} kN vertically. In 3D, build the unit vector from the coordinates divided by the true length.`},
+
+  {id:20, ch:'vec', art:'x_space', name:'Angle between two cables', tag:'Calculation',
+   tagline:'The dot product earns its keep',
+   brief:`Two cables leave the same anchor ring. Cable 1 points along (3, 4, 0) and cable 2 along (0, 4, 3), both in metres. Cable 1 pulls with ${DOT.F} N. The riggers want the angle between the cables and how much of cable 1’s pull acts along cable 2.`,
+   facts:[['(3, 4, 0)','cable 1 direction'],['(0, 4, 3)','cable 2 direction'],[`${DOT.F} N`,'cable 1 force']],
+   steps:[
+    {type:'num', key:'sx_dot', title:'Dot product of unit vectors', unit:'(no units)',
+     prompt:'Both direction vectors have length 5. What is u₁ · u₂?', eq:'u₁·u₂ = (x₁x₂ + y₁y₂ + z₁z₂) / (|a||b|)', answer:DOT_c, abs:0.005,
+     traps:[{id:'sx_dotraw', v:16, abs:0.05, lab:'Forgot to divide by the vector lengths in the dot product', msg:'16 is a·b. Divide by 5 × 5 to get the unit-vector product.'}],
+     hint:'0 + 16 + 0, then divide by 25.'},
+    {type:'num', key:'sx_dotth', title:'Angle between the cables', unit:'°',
+     prompt:'What is the angle between the cables?', eq:'θ = cos⁻¹(u₁·u₂)', answer:DOT_th, abs:0.3,
+     traps:[{id:'sx_dot90', v:90 - DOT_th, abs:0.3, lab:'Used the complement of the angle from the dot product', msg:'cos⁻¹ gives the angle directly. No need to subtract from 90°.'}],
+     hint:'cos⁻¹ 0.64.'},
+    {type:'num', key:'sx_dotproj', title:'Projection on cable 2', unit:'N',
+     prompt:'What component of cable 1’s force acts along cable 2’s line?', eq:'F<sub>∥</sub> = F (u₁·u₂)', answer:DOT.F * DOT_c, rel:0.01,
+     traps:[{id:'sx_dotdiv', v:DOT.F / DOT_c, lab:'Divided by the cosine instead of multiplying for a projection', msg:'A projection is always smaller than the force. Multiply by cos θ.'}],
+     hint:'Multiply the force by the dot product you found.'}],
+   debrief:`The cables are ${fx(DOT_th, 1)}° apart and ${fx(DOT.F * DOT_c, 0)} N of cable 1 acts along cable 2. The dot product gives angles and projections in one line.`},
+
+  {id:21, ch:'vec', art:'vec', name:'Vector toolkit', tag:'Concepts',
+   tagline:'Which operation for which job?',
+   brief:'Rana wants the crew’s new engineer to explain the vector tools before the 3D rigging plan is signed off.',
+   facts:[['·','dot product'],['×','cross product'],['1','length of a unit vector']],
+   steps:[
+    {type:'match', key:'sx_vtmatch', title:'What comes out?',
+     prompt:'Match each operation with its result.', choices:['Scalar','Vector'],
+     items:[{t:'Dot product of two forces', ans:'Scalar'},{t:'Cross product r × F', ans:'Vector'},{t:'Magnitude of a force', ans:'Scalar'},{t:'Unit vector along a cable', ans:'Vector'}],
+     okMsg:'Right. Dot products and magnitudes are scalars; cross products and unit vectors are vectors.', lab:'Confused scalar and vector results of vector operations'},
+    {type:'multi', key:'sx_vtcos', title:'Direction cosines',
+     prompt:'A force has direction angles α, β, γ with the x, y and z axes. Which statements are true?',
+     options:[{t:'cos²α + cos²β + cos²γ = 1', ok:true},{t:'The direction cosines are the components of the unit vector', ok:true},{t:'α + β + γ = 180°', ok:false, lab:'Thought direction angles add up like angles in a triangle'},{t:'F<sub>x</sub> = F cos α', ok:true}],
+     okMsg:'Right. Direction cosines are the unit vector’s components, so their squares sum to 1.', missLab:'Missed properties of direction cosines'},
+    {type:'choice', key:'sx_vtperp', title:'Perpendicular check',
+     prompt:'Two cables have u₁ · u₂ = 0. What does that tell you?',
+     options:[{t:'They are perpendicular', r:'ok', msg:'Right. cos 90° = 0.'},
+      {t:'They are parallel', r:'bad', lab:'Thought a zero dot product means parallel vectors', msg:'Parallel unit vectors give a dot product of ±1.'},
+      {t:'One of them carries no force', r:'bad', lab:'Read a zero dot product as zero force', msg:'Unit vectors always have length 1. A zero dot product is about the angle.'}]}],
+   debrief:'Use the dot product for angles and projections, the cross product for moments, and unit vectors to point a known force along a known line.'},
+
+  // ===== 2. Particle equilibrium =====
+  {id:22, ch:'part', art:'x_pulley', name:'Block and tackle', tag:'Calculation',
+   tagline:'Four ropes, a quarter of the pull',
+   brief:`A ${BT.W} kN speaker cabinet has to go up ${BT.lift} m onto the wing platform. The crew rig a block and tackle with ${BT.n} rope segments holding the moving block. Ignore pulley friction.`,
+   facts:[[`${BT.W} kN`,'cabinet'],[`${BT.n}`,'segments on moving block'],[`${BT.lift} m`,'lift height']],
+   steps:[
+    {type:'num', key:'sx_btP', title:'Pull on the rope', unit:'kN',
+     prompt:'What pull must the crew apply to hold the cabinet steady?', eq:'n·T = W', answer:BT.W / BT.n, rel:0.01,
+     traps:[{id:'sx_bt2', v:BT.W / 2, lab:'Counted only two rope segments on a multi-sheave block', msg:'Every segment touching the moving block carries the same tension. There are four.'},
+            {id:'sx_bt3', v:BT.W / 3, lab:'Missed one supporting rope segment', msg:'Count every segment that pulls up on the moving block: four.'}],
+     hint:'Draw a free-body diagram of the moving block.'},
+    {type:'num', key:'sx_btL', title:'Rope pulled through', unit:'m',
+     prompt:'How much rope must the crew pull to lift the cabinet 2 m?', eq:'L = n · h', answer:BT.n * BT.lift, rel:0.01,
+     traps:[{id:'sx_btLh', v:BT.lift, lab:'Thought a pulley system saves force without costing extra rope', msg:'Work in equals work out: a quarter of the force means four times the distance.'},
+            {id:'sx_btLq', v:BT.lift / BT.n, lab:'Divided the lift by the mechanical advantage', msg:'The rope moves further than the load, not less.'}],
+     hint:'Each of the four segments shortens by 2 m.'},
+    {type:'choice', key:'sx_btreal', title:'Real pulleys',
+     prompt:'On site, the crew measures a pull a bit higher than your answer. Why?',
+     options:[{t:'Sheave friction and rope bending add resistance', r:'ok', msg:'Right. Real blocks are 85–95% efficient per sheave.'},
+      {t:'The cabinet weighs more when it is moving at constant speed', r:'bad', lab:'Thought constant-speed motion adds weight', msg:'At constant speed the forces still balance. The extra comes from friction.'},
+      {t:'Your answer must be wrong', r:'mid', lab:'Distrusted an ideal model rather than explaining losses', msg:'The ideal answer is right for frictionless pulleys. Friction explains the gap.'}]}],
+   debrief:`Each of the ${BT.n} segments carries ${fx(BT.W / BT.n)} kN, but the crew pulls ${BT.n * BT.lift} m of rope. Mechanical advantage trades force for distance.`},
+
+  {id:23, ch:'part', art:'x_slope', name:'Hold the crate on the ramp', tag:'Calculation',
+   tagline:'Smooth ramp, rope along the slope',
+   brief:`A ${SR.W} N road case sits on a smooth (frictionless) loading ramp at ${SR.a}°. A crew member holds it with a rope parallel to the ramp.`,
+   facts:[[`${SR.W} N`,'road case'],[`${SR.a}°`,'ramp angle'],['smooth','no friction']],
+   steps:[
+    {type:'num', key:'sx_srT', title:'Rope tension', unit:'N',
+     prompt:'Take axes along and across the ramp. What is the rope tension?', eq:'T = W sin θ', answer:SR.W * sin(SR.a), rel:0.01,
+     traps:[{id:'sx_srcos', v:SR.W * cos(SR.a), lab:'Used cosine for the weight component along a slope', msg:'Along the slope, the weight component is W sin θ. W cos θ presses into the ramp.'},
+            {id:'sx_srW', v:SR.W, lab:'Took the full weight as the rope force on a slope', msg:'The ramp carries part of the weight. Only W sin θ acts along the slope.'}],
+     hint:'Resolve the weight along the slope.'},
+    {type:'num', key:'sx_srN', title:'Normal force', unit:'N',
+     prompt:'What normal force does the ramp exert on the case?', eq:'N = W cos θ', answer:SR.W * cos(SR.a), rel:0.01,
+     traps:[{id:'sx_srNsin', v:SR.W * sin(SR.a), lab:'Swapped sine and cosine on an inclined plane', msg:'Perpendicular to the ramp, the weight component is W cos θ.'}],
+     hint:'Resolve the weight perpendicular to the slope.'},
+    {type:'num', key:'sx_srH', title:'Horizontal rope instead', unit:'N',
+     prompt:'If the rope were horizontal instead of along the ramp, what tension would hold the case?', eq:'T cos θ = W sin θ', answer:SR.W * Math.tan(SR.a * D2R), rel:0.01,
+     traps:[{id:'sx_srHsame', v:SR.W * sin(SR.a), lab:'Assumed rope direction does not change the tension needed', msg:'A horizontal rope only partly pulls along the slope, so it must pull harder.'}],
+     hint:'Balance forces along the slope: the rope’s component along the slope is T cos θ.'}],
+   debrief:`Along the slope the rope needs ${fx(SR.W * sin(SR.a), 0)} N. A horizontal rope needs ${fx(SR.W * Math.tan(SR.a * D2R), 0)} N, because only part of its pull acts up the slope.`},
+
+  {id:24, ch:'part', art:'fbd', name:'Three-force check', tag:'Concepts',
+   tagline:'What a free body tells you',
+   brief:'Before the next lift, Rana quizzes you on the rules that make free-body diagrams quick and safe.',
+   facts:[['2','equations for a 2D particle'],['3','equations for a 3D particle']],
+   steps:[
+    {type:'match', key:'sx_tfmatch', title:'Force from each connection',
+     prompt:'Match each connection to the force it puts on the particle.', choices:['Pulls along its line','Pushes perpendicular to the surface','Force depends on stretch'],
+     items:[{t:'Cable', ans:'Pulls along its line'},{t:'Smooth surface', ans:'Pushes perpendicular to the surface'},{t:'Spring', ans:'Force depends on stretch'},{t:'Rope over a pulley', ans:'Pulls along its line'}],
+     okMsg:'Right. Cables only pull, smooth surfaces only push normally, and springs follow F = kx.', lab:'Mixed up the forces from cables, surfaces and springs'},
+    {type:'choice', key:'sx_tfconc', title:'Three forces',
+     prompt:'A ring is held in equilibrium by exactly three non-parallel forces. What must be true?',
+     options:[{t:'Their lines of action meet at one point', r:'ok', msg:'Right. Three non-parallel forces in equilibrium are concurrent.'},
+      {t:'They are equal in size', r:'bad', lab:'Thought forces in equilibrium must be equal', msg:'They need to sum to zero, not be equal.'},
+      {t:'They are 120° apart', r:'bad', lab:'Thought three balanced forces must be evenly spaced', msg:'Only equal forces sit 120° apart. Unequal forces form a closed triangle.'}]},
+    {type:'num', key:'sx_tfunk', title:'How many unknowns?', unit:'unknowns',
+     prompt:'For a particle in 3D, what is the maximum number of unknown forces you can solve for?', eq:'ΣF<sub>x</sub> = ΣF<sub>y</sub> = ΣF<sub>z</sub> = 0', answer:3, abs:0.01,
+     traps:[{id:'sx_tf2', v:2, abs:0.01, lab:'Used the 2D equation count for a 3D particle', msg:'In 3D you have three force equations.'},{id:'sx_tf6', v:6, abs:0.01, lab:'Counted moment equations for a particle', msg:'A particle has no size, so moment equations add nothing.'}],
+     hint:'One force equation per axis.'}],
+   debrief:'Three non-parallel forces in equilibrium meet at a point and form a closed triangle. A 2D particle gives two equations, a 3D particle three.'},
+
+  // ===== 3. Moments and couples =====
+  {id:25, ch:'mom', art:'x_space', name:'Moment in 3D', tag:'Calculation',
+   tagline:'The cross product, row by row',
+   brief:`A rope pulls on the corner of the scaffold tower. Measured from the base O, the corner is at r = (${CRS.r.join(', ')}) m and the rope force is F = (${CRS.F.join(', ')}) N.`,
+   facts:[[`(${CRS.r.join(', ')}) m`,'position vector r'],[`(${CRS.F.join(', ')}) N`,'force F']],
+   steps:[
+    {type:'num', key:'sx_crMx', title:'Moment about x', unit:'N·m',
+     prompt:'What is M<sub>x</sub>? Keep the sign.', eq:'M<sub>x</sub> = r<sub>y</sub>F<sub>z</sub> − r<sub>z</sub>F<sub>y</sub>', answer:CRS_M[0], rel:0.01,
+     traps:[{id:'sx_crMxs', v:-CRS_M[0], lab:'Reversed the order of terms in a cross product', msg:'The sign flips if you swap the order. M<sub>x</sub> = r<sub>y</sub>F<sub>z</sub> − r<sub>z</sub>F<sub>y</sub>.'}],
+     hint:'0 × 0 − 4 × 300.'},
+    {type:'num', key:'sx_crMz', title:'Moment about z', unit:'N·m',
+     prompt:'What is M<sub>z</sub>?', eq:'M<sub>z</sub> = r<sub>x</sub>F<sub>y</sub> − r<sub>y</sub>F<sub>x</sub>', answer:CRS_M[2], rel:0.01,
+     traps:[{id:'sx_crMzs', v:-CRS_M[2], lab:'Got the sign of a cross-product component backwards', msg:'Check the order: r<sub>x</sub>F<sub>y</sub> − r<sub>y</sub>F<sub>x</sub>.'}],
+     hint:'2 × 300 − 0.'},
+    {type:'num', key:'sx_crM', title:'Size of the moment', unit:'N·m',
+     prompt:'What is the magnitude of the moment about O?', eq:'|M| = √(M<sub>x</sub>² + M<sub>y</sub>² + M<sub>z</sub>²)', answer:CRS_MAG, rel:0.01,
+     traps:[{id:'sx_crMadd', v:Math.abs(CRS_M[0]) + Math.abs(CRS_M[2]), lab:'Added moment components instead of combining them as a vector', msg:'Moment components are perpendicular. Use Pythagoras.'}],
+     hint:'M<sub>y</sub> is zero here.'}],
+   debrief:`M = (${CRS_M.join(', ')}) N·m, about ${fx(CRS_MAG, 0)} N·m in size. The cross product handles the geometry for you, as long as the order is r × F.`},
+
+  {id:26, ch:'mom', art:'x_couple', name:'Move the wind load', tag:'Calculation',
+   tagline:'Force-couple systems',
+   brief:`Wind pushes the backdrop with a resultant of ${FC.F} kN acting horizontally ${FC.h} m above the base O. The structural checker wants an equivalent force and couple at O.`,
+   facts:[[`${FC.F} kN`,'wind resultant'],[`${FC.h} m`,'height above O']],
+   steps:[
+    {type:'num', key:'sx_fcM', title:'Couple at the base', unit:'kN·m',
+     prompt:'Move the wind force down to O. What couple must you add?', eq:'M = F · d', answer:FC.F * FC.h, rel:0.01,
+     traps:[{id:'sx_fcdiv', v:FC.F / FC.h, lab:'Divided force by distance for a moment', msg:'A moment is force times perpendicular distance.'}],
+     hint:'The couple equals the moment the force had about O.'},
+    {type:'choice', key:'sx_fcF', title:'The force at O',
+     prompt:'What force acts at O in the equivalent system?',
+     options:[{t:'The same 5 kN, horizontal, same direction', r:'ok', msg:'Right. Moving a force keeps its size and direction; only a couple is added.'},
+      {t:'No force, just the couple', r:'bad', lab:'Thought a force-couple system drops the force', msg:'The force stays. The couple replaces the effect of moving it.'},
+      {t:'A force reduced by the height ratio', r:'bad', lab:'Thought moving a force changes its magnitude', msg:'The force is unchanged. Only its line of action moves.'}]},
+    {type:'num', key:'sx_fcd', title:'Back to a single force', unit:'m',
+     prompt:`Another panel has ${FC.F} kN at O plus a ${FC.M2} kN·m couple. How high above O would a single equivalent ${FC.F} kN force act?`, eq:'d = M / F', answer:FC.M2 / FC.F, rel:0.01,
+     traps:[{id:'sx_fcdx', v:FC.M2 * FC.F, lab:'Multiplied a moment by a force to get a distance', msg:'Distance is moment divided by force.'}],
+     hint:'Reverse the move: d = M/F.'}],
+   debrief:`The wind is equivalent to ${FC.F} kN at the base plus a ${fx(FC.F * FC.h, 1)} kN·m couple. Any force can move if you add the couple it would have caused.`},
+
+  {id:27, ch:'mom', art:'x_couple', name:'Balance the speaker truss', tag:'Calculation',
+   tagline:'Where does the resultant act?',
+   brief:'A 10 m truss carries four speaker clusters. The motor hoist will lift it from one point, and the truss has to hang level.',
+   facts:SPK.map(([x, F]) => [`${F} kN`, `at ${x} m`]),
+   steps:[
+    {type:'num', key:'sx_spR', title:'Total load', unit:'kN',
+     prompt:'What is the resultant of the four loads?', eq:'R = ΣF', answer:SPK_R, rel:0.01,
+     traps:[{id:'sx_spavg', v:SPK_R / 4, lab:'Averaged parallel forces instead of adding them', msg:'Parallel forces add directly. The resultant is the sum.'}],
+     hint:'Add them up.'},
+    {type:'num', key:'sx_spX', title:'Hoist point', unit:'m',
+     prompt:'How far from the left end should the hoist attach for the truss to hang level?', eq:'x̄ = Σ(F·x) / ΣF', answer:SPK_X, rel:0.01,
+     traps:[{id:'sx_spmid', v:5, lab:'Placed the resultant at the middle of the span regardless of the loads', msg:'Only equal loads would balance at mid-span. Take moments.'},
+            {id:'sx_spsum', v:SPK.reduce((s, [x, F]) => s + x * F, 0), lab:'Forgot to divide the moment sum by the total force', msg:'That is ΣF·x in kN·m. Divide by the total load.'}],
+     hint:'0 × 4 + 3 × 6 + 7 × 2 + 10 × 8, then divide by 20.'},
+    {type:'choice', key:'sx_spwhy', title:'Why there?',
+     prompt:'Why does the truss hang level when lifted at x̄?',
+     options:[{t:'The loads have zero net moment about that point', r:'ok', msg:'Right. With no net moment about the hoist, nothing rotates.'},
+      {t:'It is where the heaviest cluster is', r:'bad', lab:'Thought the resultant acts at the largest load', msg:'The heaviest load pulls x̄ toward it, but every load matters.'},
+      {t:'Equal weight sits on each side', r:'mid', lab:'Balanced weights rather than moments', msg:'Close, but it is moments that balance, not weights.'}]}],
+   debrief:`The ${SPK_R} kN resultant acts ${fx(SPK_X, 1)} m from the left end. Hang the truss there and it stays level.`},
+
+  // ===== 4. Rigid-body equilibrium =====
+  {id:28, ch:'rb', art:'x_beam2', name:'The overhanging deck', tag:'Calculation',
+   tagline:'Load beyond the support',
+   brief:`The front-of-stage deck beam is ${OH.L} m long. It rests on a pin at A (x = 0) and a roller at B (x = ${OH.b} m), so it overhangs ${OH.L - OH.b} m. It carries ${OH.w} kN/m along its whole length and a ${OH.P} kN camera at the tip.`,
+   facts:[[`${OH.w} kN/m`,'over 8 m'],[`${OH.P} kN`,'at the tip'],[`${OH.b} m`,'A to B']],
+   steps:[
+    {type:'num', key:'sx_ohRB', title:'Reaction at B', unit:'kN',
+     prompt:'Take moments about A. What is the reaction at B?', eq:'R<sub>B</sub>·6 = w·L·(L/2) + P·L', answer:OH_RB, rel:0.01,
+     traps:[{id:'sx_ohhalf', v:(OH.w * OH.L + OH.P) / 2, lab:'Split the total load equally between supports despite an overhang', msg:'The supports are not symmetric about the load. Take moments.'},
+            {id:'sx_ohspan', v:(OH.w * OH.b * OH.b / 2) / OH.b, lab:'Ignored the load on the overhang', msg:'The overhang load and the camera both push down on B.'}],
+     hint:'The UDL resultant is 24 kN at 4 m.'},
+    {type:'num', key:'sx_ohRA', title:'Reaction at A', unit:'kN',
+     prompt:'What is the vertical reaction at A?', eq:'R<sub>A</sub> = ΣF − R<sub>B</sub>', answer:OH_RA, rel:0.01,
+     traps:[{id:'sx_ohRAn', v:-OH_RA, lab:'Lost the sign when solving for a support reaction', msg:'R<sub>A</sub> comes out positive (upward) here.'}],
+     hint:'Total load is 29 kN.'},
+    {type:'choice', key:'sx_ohlift', title:'Heavier camera',
+     prompt:'The director wants a much heavier camera crane at the tip. What could happen at A?',
+     options:[{t:'R<sub>A</sub> could turn negative, so A must be tied down', r:'ok', msg:'Right. The overhang lever lifts the far end; uplift needs a hold-down.'},
+      {t:'A just carries more downward load', r:'bad', lab:'Missed uplift at the back support of an overhang', msg:'A tip load beyond B lifts A, reducing its reaction.'},
+      {t:'Nothing changes at A', r:'bad', lab:'Thought a tip load only affects the nearer support', msg:'Taking moments about B shows A’s reaction falls as P rises.'}]}],
+   debrief:`B carries ${fx(OH_RB)} kN and A ${fx(OH_RA)} kN. Overhang loads lift the far support, so check for uplift.`},
+
+  {id:29, ch:'rb', art:'x_beam2', name:'Boom and cable', tag:'Calculation',
+   tagline:'A sign arm off the tower',
+   brief:`A ${BOOM.L} m horizontal boom is pinned to the tower at A. A cable runs from its tip back to the tower ${BOOM.h} m above A. A ${BOOM.P} kN sign hangs at the tip. Ignore the boom’s weight.`,
+   facts:[[`${BOOM.L} m`,'boom'],[`${BOOM.h} m`,'cable anchor above A'],[`${BOOM.P} kN`,'sign at tip']],
+   steps:[
+    {type:'num', key:'sx_bmT', title:'Cable tension', unit:'kN',
+     prompt:'Take moments about A. What is the cable tension?', eq:'T sin θ · L = P · L', answer:BOOM_T, rel:0.01,
+     traps:[{id:'sx_bmcos', v:BOOM.P / BOOM_c, lab:'Used the horizontal component of the cable for a vertical balance', msg:'The cable’s vertical component is T sin θ, with sin θ = 3/5.'},
+            {id:'sx_bmP', v:BOOM.P, lab:'Assumed cable tension equals the hanging load', msg:'The cable is inclined, so it must pull harder than the load.'}],
+     hint:'The cable forms a 3-4-5 triangle.'},
+    {type:'num', key:'sx_bmAx', title:'Horizontal pin force', unit:'kN',
+     prompt:'What horizontal force does the pin at A carry?', eq:'A<sub>x</sub> = T cos θ', answer:BOOM_Ax, rel:0.01,
+     traps:[{id:'sx_bmAxs', v:BOOM_T * BOOM_s, lab:'Swapped components of an inclined cable force', msg:'Horizontal is T cos θ, with cos θ = 4/5.'}],
+     hint:'ΣF<sub>x</sub> = 0.'},
+    {type:'choice', key:'sx_bmtwo', title:'What is the boom doing?',
+     prompt:'With no weight of its own and load only at the ends, what does the boom carry?',
+     options:[{t:'Pure axial compression', r:'ok', msg:'Right. It is a two-force member pushed between the cable and the pin.'},
+      {t:'Pure tension', r:'bad', lab:'Read the boom force direction backwards', msg:'The cable pulls the tip toward the tower, so the boom is squeezed.'},
+      {t:'Mainly bending', r:'mid', lab:'Missed that a pinned, end-loaded member is a two-force member', msg:'All loads meet at its ends, so it only carries axial force.'}]}],
+   debrief:`The cable pulls with ${fx(BOOM_T)} kN and the boom pushes the pin with ${fx(BOOM_Ax)} kN. End-loaded pinned members carry axial force only.`},
+
+  {id:30, ch:'rb', art:'x_beam2', name:'Supports and determinacy', tag:'Concepts',
+   tagline:'Count before you calculate',
+   brief:'The structural checker sends back two sketches marked “indeterminate?”. Rana asks you to explain what that means before you redesign the supports.',
+   facts:[['3','equilibrium equations in 2D'],['6','in 3D']],
+   steps:[
+    {type:'match', key:'sx_sdmatch', title:'Unknowns per support',
+     prompt:'How many reaction unknowns does each 2D support give?', choices:['1','2','3'],
+     items:[{t:'Roller', ans:'1'},{t:'Pin', ans:'2'},{t:'Fixed end', ans:'3'},{t:'Cable', ans:'1'},{t:'Smooth surface', ans:'1'}],
+     okMsg:'Right. Each support provides one reaction for every motion it stops.', lab:'Miscounted reactions at a support'},
+    {type:'multi', key:'sx_sddet', title:'Which beams are determinate?',
+     prompt:'Select every 2D beam you can solve with statics alone.',
+     options:[{t:'Pin at one end, roller at the other', ok:true},{t:'Fixed at one end, free at the other', ok:true},{t:'Pins at both ends', ok:false, lab:'Missed the extra unknown with two pins'},{t:'Fixed at one end, roller at the other', ok:false, lab:'Missed the extra unknown of a propped cantilever'}],
+     okMsg:'Right. Three unknowns, three equations. Two pins or a propped cantilever give four.', missLab:'Missed which support layouts are statically determinate'},
+    {type:'choice', key:'sx_sdroll', title:'Why a roller?',
+     prompt:'Why does the long stage beam sit on a roller at one end?',
+     options:[{t:'It lets the beam expand in the desert heat without building up force', r:'ok', msg:'Right. A pin at both ends would restrain thermal expansion.'},
+      {t:'Rollers are stronger than pins', r:'bad', lab:'Thought rollers are stronger supports', msg:'A roller carries fewer reactions, not more.'},
+      {t:'So the beam can be moved later', r:'bad', lab:'Confused a roller support with a movable structure', msg:'The roller allows small horizontal movement only.'}]}],
+   debrief:'Pins give two reactions, rollers one, fixed ends three. With three unknowns and three equations, the beam is determinate.'},
+
+  // ===== 5. Trusses =====
+  {id:31, ch:'truss', art:'x_truss2', name:'The lighting boom joint', tag:'Calculation',
+   tagline:'Two members, one load',
+   brief:`A small wall-mounted truss holds a ${JT.P} kN light at joint C. Member CA is horizontal back to the wall. Member CB rises from C to the wall at ${JT.a}° above horizontal.`,
+   facts:[[`${JT.P} kN`,'at C'],[`${JT.a}°`,'member CB']],
+   steps:[
+    {type:'num', key:'sx_jtCB', title:'Force in CB', unit:'kN',
+     prompt:'Use joint C. What is the force in CB?', eq:'F<sub>CB</sub> sin 30° = P', answer:JT_CB, rel:0.01,
+     traps:[{id:'sx_jtcos', v:JT.P / cos(JT.a), lab:'Used cosine for the vertical component of an inclined member', msg:'The angle is from horizontal, so the vertical part is F sin θ.'},
+            {id:'sx_jtP', v:JT.P, lab:'Assumed the inclined member carries exactly the load', msg:'An inclined member needs more force than the load to give the vertical component.'}],
+     hint:'Only CB has a vertical component.'},
+    {type:'num', key:'sx_jtCA', title:'Force in CA', unit:'kN',
+     prompt:'What is the size of the force in CA?', eq:'F<sub>CA</sub> = F<sub>CB</sub> cos 30°', answer:JT_CA, rel:0.01,
+     traps:[{id:'sx_jtCAs', v:JT_CB * sin(JT.a), lab:'Swapped sine and cosine for the horizontal component', msg:'Horizontal component: F<sub>CB</sub> cos 30°.'}],
+     hint:'ΣF<sub>x</sub> = 0 at C.'},
+    {type:'choice', key:'sx_jtTC', title:'Tension or compression?',
+     prompt:'Which member is in compression?',
+     options:[{t:'CA, the horizontal member', r:'ok', msg:'Right. CB hangs C up from above (tension) and CA pushes it out from the wall (compression).'},
+      {t:'CB, the inclined member', r:'bad', lab:'Mixed up tension and compression in a bracket truss', msg:'CB pulls up toward the wall, so it is in tension.'},
+      {t:'Both', r:'bad', lab:'Assumed every truss member is in compression', msg:'Their horizontal components must cancel, so one pulls and one pushes.'}]}],
+   debrief:`CB carries ${fx(JT_CB, 1)} kN tension and CA ${fx(JT_CA, 1)} kN compression. Start with a joint that has only two unknowns.`},
+
+  {id:32, ch:'truss', art:'x_truss2', name:'Bolt cutters', tag:'Calculation',
+   tagline:'Frames and machines',
+   brief:`Someone lost the padlock key for the cable store. You grab the bolt cutters. You squeeze the handles with ${CUT.F} N at ${CUT.a} mm from the pivot, and the blades bite ${CUT.b} mm from the pivot.`,
+   facts:[[`${CUT.F} N`,'hand force'],[`${CUT.a} mm`,'handle arm'],[`${CUT.b} mm`,'blade arm']],
+   steps:[
+    {type:'num', key:'sx_ctF', title:'Blade force', unit:'N',
+     prompt:'Take moments about the pivot for one handle. What force do the blades apply?', eq:'F<sub>b</sub> · b = F · a', answer:CUT.F * CUT.a / CUT.b, rel:0.01,
+     traps:[{id:'sx_ctinv', v:CUT.F * CUT.b / CUT.a, lab:'Inverted the lever ratio', msg:'The long handle multiplies your force. The blade force is bigger, not smaller.'}],
+     hint:'150 × 400 / 25.'},
+    {type:'num', key:'sx_ctMA', title:'Mechanical advantage', unit:'×',
+     prompt:'What is the mechanical advantage?', eq:'MA = F<sub>b</sub> / F', answer:CUT.a / CUT.b, rel:0.01,
+     traps:[{id:'sx_ctMAinv', v:CUT.b / CUT.a, lab:'Gave the lever ratio upside down', msg:'MA is output over input, here larger than 1.'}],
+     hint:'Ratio of arms.'},
+    {type:'choice', key:'sx_ctframe', title:'Truss or frame?',
+     prompt:'Why can’t you analyse the cutters with the method of joints?',
+     options:[{t:'The handles carry forces at more than two points, so they bend', r:'ok', msg:'Right. Frames and machines have multiforce members; analyse each member as a rigid body.'},
+      {t:'There are no pins', r:'bad', lab:'Thought frames have no pinned connections', msg:'There are pins. The issue is members loaded at three or more points.'},
+      {t:'It is too small to count as a structure', r:'bad', lab:'Linked the analysis method to size', msg:'Size doesn’t matter. Multiforce members do.'}]}],
+   debrief:`The blades bite with ${fx(CUT.F * CUT.a / CUT.b, 0)} N, a mechanical advantage of ${CUT.a / CUT.b}. Machines use multiforce members, so take each part as a rigid body.`},
+
+  {id:33, ch:'truss', art:'zero', name:'Is it a truss?', tag:'Concepts',
+   tagline:'Stability and counting',
+   brief:'The roof supplier sends three truss layouts. Rana wants to know which can be solved by statics before anyone orders steel.',
+   facts:[['m + r = 2j','determinate plane truss'],['j','number of joints']],
+   steps:[
+    {type:'num', key:'sx_trm', title:'How many members?', unit:'members',
+     prompt:'A plane truss has 8 joints and is supported by a pin and a roller (3 reactions). How many members make it just determinate?', eq:'m = 2j − r', answer:13, abs:0.01,
+     traps:[{id:'sx_trm16', v:16, abs:0.01, lab:'Forgot to subtract the reactions in the truss count', msg:'Use m + r = 2j, so m = 16 − 3.'}],
+     hint:'2 × 8 − 3.'},
+    {type:'match', key:'sx_trclass', title:'Classify each truss',
+     prompt:'Each truss is properly supported (r = 3). Classify it.', choices:['Determinate','Indeterminate','Unstable'],
+     items:[{t:'j = 6, m = 9', ans:'Determinate'},{t:'j = 6, m = 10', ans:'Indeterminate'},{t:'j = 6, m = 8', ans:'Unstable'},{t:'j = 5, m = 7', ans:'Determinate'}],
+     okMsg:'Right. m + r = 2j is determinate, more is indeterminate, fewer is unstable.', lab:'Misclassified a truss by member count'},
+    {type:'choice', key:'sx_trtri', title:'Why triangles?',
+     prompt:'Why are trusses built from triangles?',
+     options:[{t:'A triangle can’t change shape without a member changing length', r:'ok', msg:'Right. A pinned square racks into a parallelogram; a triangle can’t.'},
+      {t:'Triangles use less steel than squares', r:'mid', lab:'Gave a cost reason instead of the stability reason', msg:'They can be efficient, but the key reason is that they keep their shape.'},
+      {t:'It looks better on stage', r:'bad', lab:'Gave an aesthetic reason for triangulation', msg:'Triangles are about stability, not looks.'}]}],
+   debrief:'Check m + r = 2j before solving. Triangles keep their shape, so a fully triangulated truss is stable.'},
+
+  // ===== 6. Distributed loads, centroids and friction =====
+  {id:34, ch:'dist', art:'x_dist2', name:'Sloping sandbag pile', tag:'Calculation',
+   tagline:'A trapezoid is a rectangle plus a triangle',
+   brief:`Sandbags on a ${TRAP.L} m platform beam are stacked higher at one end. The load rises from ${TRAP.w1} kN/m to ${TRAP.w2} kN/m.`,
+   facts:[[`${TRAP.w1} kN/m`,'small end'],[`${TRAP.w2} kN/m`,'big end'],[`${TRAP.L} m`,'length']],
+   steps:[
+    {type:'num', key:'sx_tpR', title:'Resultant', unit:'kN',
+     prompt:'What is the total load?', eq:'R = (w₁ + w₂)/2 · L', answer:TRAP_R, rel:0.01,
+     traps:[{id:'sx_tpmax', v:TRAP.w2 * TRAP.L, lab:'Used the peak intensity over the whole length', msg:'The load varies. Use the area of the trapezoid.'}],
+     hint:'Area of a trapezoid.'},
+    {type:'num', key:'sx_tpX', title:'Where it acts', unit:'m',
+     prompt:'How far from the small end does the resultant act?', eq:'x̄ = Σ(R<sub>i</sub>x<sub>i</sub>) / ΣR<sub>i</sub>', answer:TRAP_X, rel:0.01,
+     traps:[{id:'sx_tpmid', v:TRAP.L / 2, lab:'Put the resultant of a varying load at mid-length', msg:'The load is heavier at the big end, so the resultant sits past the middle.'},
+            {id:'sx_tptri', v:2 * TRAP.L / 3, lab:'Used the triangle centroid for a trapezoid', msg:'That is only the triangle part. Combine it with the rectangle.'}],
+     hint:'Rectangle 12 kN at 3 m, triangle 9 kN at 4 m.'},
+    {type:'choice', key:'sx_tpwhy', title:'Splitting shapes',
+     prompt:'Why split the trapezoid into a rectangle and a triangle?',
+     options:[{t:'Each part has a known area and centroid, so moments are easy', r:'ok', msg:'Right. Composite shapes are sums of simple ones.'},
+      {t:'The beam only feels the triangle', r:'bad', lab:'Ignored the uniform part of a trapezoidal load', msg:'The rectangle is real load too.'},
+      {t:'Trapezoids have no centroid', r:'bad', lab:'Thought some shapes have no centroid', msg:'Every area has a centroid. Splitting just makes it easy to find.'}]}],
+   debrief:`The pile adds ${TRAP_R} kN at ${fx(TRAP_X)} m from the small end. Split varying loads into simple shapes.`},
+
+  {id:35, ch:'dist', art:'x_plate', name:'Plates on edge', tag:'Calculation',
+   tagline:'Where the material sits matters',
+   brief:`The platform uses ${PL.b} × ${PL.t} mm steel plates. A rigger asks whether it matters if a plate is laid flat or stood on edge as a beam. Then the fabricator proposes a built-up section with two plates as flanges, each centroid ${PL.d} mm from the neutral axis.`,
+   facts:[[`${PL.b} × ${PL.t} mm`,'plate'],[`${PL.d} mm`,'flange offset']],
+   steps:[
+    {type:'num', key:'sx_plE', title:'Plate on edge', unit:'mm⁴',
+     prompt:'What is I of one plate stood on edge (bending about its strong axis)?', eq:'I = t·b³ / 12', answer:PL_Iedge, rel:0.01,
+     traps:[{id:'sx_plF', v:PL_Iflat, lab:'Cubed the wrong dimension for the bending axis', msg:'That is the plate laid flat. On edge, the 300 mm depth is cubed.'}],
+     hint:'20 × 300³ / 12.'},
+    {type:'num', key:'sx_plBU', title:'Built-up section', unit:'mm⁴',
+     prompt:'What is I of the two flange plates (laid flat) about the section’s neutral axis?', eq:'I = 2(I<sub>own</sub> + A·d²)', answer:PL_Ibu, rel:0.01,
+     traps:[{id:'sx_plone', v:PL_Ibu / 2, lab:'Counted only one flange in a built-up section', msg:'There are two plates, one above and one below.'},
+            {id:'sx_pld', v:2 * (PL_Iflat + PL.b * PL.t * PL.d), lab:'Forgot to square the distance in the parallel-axis theorem', msg:'The parallel-axis term is A·d², not A·d.'}],
+     hint:'Each plate: A = 6000 mm², d = 160 mm.'},
+    {type:'choice', key:'sx_plwhy', title:'Why I-beams?',
+     prompt:'Why do steel beams put most of their material in the flanges?',
+     options:[{t:'I grows with distance squared, so material far from the axis resists bending best', r:'ok', msg:'Right. That is the parallel-axis term at work.'},
+      {t:'Flanges are easier to weld', r:'bad', lab:'Gave a fabrication reason instead of a mechanics one', msg:'It’s about stiffness: material far from the axis adds most to I.'},
+      {t:'The web carries all the bending', r:'bad', lab:'Thought the web resists most of the bending', msg:'The web mostly carries shear. The flanges carry most of the bending.'}]}],
+   debrief:`On edge the plate is ${fx(PL_Iedge / PL_Iflat, 0)} times stiffer than flat. Putting material far from the axis is why beams look like an I.`},
+
+  {id:36, ch:'dist', art:'x_dist2', name:'Rope round the bollard', tag:'Calculation',
+   tagline:'Load-out: belt friction',
+   brief:`Load-out night. A crew member lowers a ${BOL.T2 / 1000} kN load by wrapping the rope ${BOL.turns} full turns round a steel bollard. The friction coefficient is ${BOL.mu}.`,
+   facts:[[`${BOL.T2 / 1000} kN`,'load side'],[`${BOL.turns}`,'full turns'],[`${BOL.mu}`,'μ']],
+   steps:[
+    {type:'num', key:'sx_blE', title:'Friction ratio', unit:'×',
+     prompt:'What is the tension ratio T₂/T₁?', eq:'T₂/T₁ = e<sup>μβ</sup>, β in radians', answer:BOL_E, rel:0.01,
+     traps:[{id:'sx_blone', v:Math.exp(BOL.mu * 2 * Math.PI), lab:'Used one turn instead of the number of turns wrapped', msg:'Two full turns is β = 4π rad.'},
+            {id:'sx_blhalf', v:Math.exp(BOL.mu * Math.PI * BOL.turns), lab:'Took a full turn as π radians', msg:'One full turn is 2π radians.'}],
+     hint:'β = 2 × 2π.'},
+    {type:'num', key:'sx_blT1', title:'Holding force', unit:'N',
+     prompt:'What force must the crew member hold?', eq:'T₁ = T₂ / e<sup>μβ</sup>', answer:BOL_T1, rel:0.01,
+     traps:[{id:'sx_blmu', v:BOL.T2 * BOL.mu, lab:'Used flat-surface friction instead of the capstan equation', msg:'Friction builds up exponentially around a curved surface.'}],
+     hint:'5000 / e<sup>π</sup>.'},
+    {type:'choice', key:'sx_blmore', title:'One more turn',
+     prompt:'What happens to the holding force if the crew adds another half turn?',
+     options:[{t:'It drops by a further factor of e<sup>μπ</sup>, about 2.2', r:'ok', msg:'Right. Each extra bit of wrap multiplies the ratio.'},
+      {t:'It drops by a quarter', r:'bad', lab:'Treated wrap angle as giving a linear reduction', msg:'The effect is exponential, not linear.'},
+      {t:'It doesn’t change; only μ matters', r:'bad', lab:'Ignored wrap angle in belt friction', msg:'Wrap angle is in the exponent alongside μ.'}]}],
+   debrief:`Two turns cut ${BOL.T2} N down to about ${fx(BOL_T1, 0)} N. That’s why sailors and riggers trust a few wraps on a bollard. Load-out done. Great work this season.`}
+);
+
+Object.assign(ART, {
+  x_slope(){ const a = 25 * D2R, x0 = 30, y0 = 130, L = 300, x1 = x0 + L * Math.cos(a), y1 = y0 - L * Math.sin(a);
+    const cx = x0 + 160 * Math.cos(a), cy = y0 - 160 * Math.sin(a);
+    return `<svg viewBox="0 0 360 150" role="img" aria-label="Case on a smooth ramp held by a rope">
+    <polygon points="${x0},${y0} ${x1},${y0} ${x1},${y1}" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <g transform="rotate(-25 ${cx} ${cy})"><rect x="${cx - 24}" y="${cy - 36}" width="48" height="36" fill="var(--hot-soft)" stroke="var(--hot)" stroke-width="2"/>
+    <line x1="${cx + 24}" y1="${cy - 18}" x2="${cx + 120}" y2="${cy - 18}" stroke="var(--cold)" stroke-width="3"/></g>
+    <text x="${x0 + 50}" y="${y0 - 6}" class="svgmuted">θ</text><text x="20" y="20" class="svgtext">smooth ramp</text></svg>`; },
+  x_plate(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Plate laid flat, plate on edge, and a two-plate built-up section">
+    <rect x="20" y="70" width="90" height="10" fill="var(--cold-soft)" stroke="var(--cold)" stroke-width="2"/><text x="30" y="100" class="svgmuted">flat</text>
+    <rect x="150" y="30" width="10" height="90" fill="var(--hot-soft)" stroke="var(--hot)" stroke-width="2"/><text x="136" y="140" class="svgmuted">on edge</text>
+    <rect x="220" y="24" width="110" height="10" fill="var(--cold-soft)" stroke="var(--cold)" stroke-width="2"/><rect x="220" y="116" width="110" height="10" fill="var(--cold-soft)" stroke="var(--cold)" stroke-width="2"/>
+    <rect x="270" y="34" width="10" height="82" fill="var(--line)"/><line x1="210" y1="75" x2="340" y2="75" stroke="var(--good)" stroke-dasharray="5 4"/>
+    <text x="296" y="70" class="svgmuted">d</text></svg>`; },
+  x_space(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="3D axes with a cable from origin to a point">
+    <line x1="80" y1="120" x2="300" y2="120" stroke="var(--line)" stroke-width="2"/><line x1="80" y1="120" x2="80" y2="14" stroke="var(--line)" stroke-width="2"/>
+    <line x1="80" y1="120" x2="30" y2="146" stroke="var(--line)" stroke-width="2"/>
+    <text x="304" y="124" class="svgmuted">y</text><text x="84" y="14" class="svgmuted">z</text><text x="20" y="146" class="svgmuted">x</text>
+    <line x1="80" y1="120" x2="230" y2="30" stroke="var(--hot)" stroke-width="3"/><circle cx="230" cy="30" r="5" fill="var(--hot)"/>
+    <line x1="230" y1="30" x2="230" y2="120" stroke="var(--muted)" stroke-dasharray="4 4"/>
+    <text x="238" y="28" class="svgtext">B</text><text x="60" y="116" class="svgtext">O</text><text x="140" y="60" class="svgmuted">r, F</text></svg>`; },
+  x_pulley(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Block and tackle lifting a cabinet">
+    <rect x="120" y="4" width="120" height="8" fill="var(--line)"/><circle cx="180" cy="28" r="16" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <circle cx="180" cy="88" r="16" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    ${[166, 174, 186, 194].map(x => `<line x1="${x}" y1="28" x2="${x}" y2="88" stroke="var(--cold)" stroke-width="2"/>`).join('')}
+    <line x1="196" y1="28" x2="280" y2="120" stroke="var(--cold)" stroke-width="2"/>${arrow(280, 120, 296, 140, 'var(--hot)', 2)}
+    <rect x="150" y="110" width="60" height="34" fill="var(--hot-soft)" stroke="var(--hot)"/><text x="180" y="132" text-anchor="middle" class="svgmuted">W</text>
+    <text x="300" y="132" class="svgmuted">pull</text></svg>`; },
+  x_couple(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="A force moved to a point with an added couple">
+    ${ground(20, 340, 136)}<rect x="60" y="20" width="10" height="116" fill="var(--ink)"/>
+    ${arrow(10, 30, 58, 30)}<text x="10" y="22" class="svgmuted">F</text><text x="76" y="80" class="svgmuted">d</text>
+    <text x="150" y="80" class="svgtext">=</text>
+    <rect x="240" y="20" width="10" height="116" fill="var(--ink)"/>${arrow(190, 130, 238, 130)}
+    <path d="M270 110 a26 26 0 1 0 -6 22" fill="none" stroke="var(--cold)" stroke-width="3"/><text x="290" y="96" class="svgmuted">M = F·d</text></svg>`; },
+  x_beam2(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Beam on two supports with an overhang">
+    <rect x="20" y="80" width="320" height="12" fill="var(--line)"/>${pin(20, 92)}${roller(260, 92)}
+    ${Array.from({length:10}, (_, k) => arrow(32 + k * 32, 50, 32 + k * 32, 78, 'var(--cold)', 2)).join('')}
+    ${arrow(336, 20, 336, 78)}<text x="14" y="130" class="svgtext">A</text><text x="254" y="130" class="svgtext">B</text>
+    <text x="280" y="140" class="svgmuted">overhang</text></svg>`; },
+  x_truss2(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Wall bracket truss with a load at the tip">
+    <rect x="30" y="10" width="16" height="130" fill="var(--line)"/>
+    <line x1="46" y1="110" x2="280" y2="110" stroke="var(--ink)" stroke-width="5"/><line x1="46" y1="${110 - 234 * Math.tan(30 * D2R)}" x2="280" y2="110" stroke="var(--ink)" stroke-width="5"/>
+    <circle cx="280" cy="110" r="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>${arrow(280, 112, 280, 146)}
+    <text x="56" y="104" class="svgtext">A</text><text x="56" y="${110 - 234 * Math.tan(30 * D2R) + 16}" class="svgtext">B</text><text x="290" y="104" class="svgtext">C</text></svg>`; },
+  x_dist2(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Trapezoidal load and a rope wrapped round a bollard">
+    <polygon points="20,80 180,80 180,30 20,60" fill="var(--hot-soft)" stroke="var(--hot)"/><rect x="20" y="82" width="160" height="10" fill="var(--ink)"/>
+    <circle cx="270" cy="80" r="30" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
+    <path d="M240 80 a30 30 0 1 1 30 30" fill="none" stroke="var(--cold)" stroke-width="4"/>
+    ${arrow(240, 80, 240, 140, 'var(--hot)', 2)}${arrow(270, 110, 340, 110, 'var(--cold)', 2)}
+    <text x="210" y="146" class="svgmuted">T₂ load</text><text x="300" y="104" class="svgmuted">T₁ hold</text></svg>`; }
+});
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).
