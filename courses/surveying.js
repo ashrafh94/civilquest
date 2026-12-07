@@ -590,6 +590,448 @@ const ART = {
     <circle cx="${X(VC_SPVC + VC_X)}" cy="${Z(VC_ZH)}" r="5" fill="var(--hot)"/><text x="${X(VC_SPVC + VC_X) - 30}" y="${Z(VC_ZH) - 10}" class="svgtext">high point</text><text x="${X(VC.sPVI) - 10}" y="${Z(VC.zPVI) - 6}" class="svgmuted">PVI</text></svg>`; },
 };
 
+// ==== EXTENSION LEVELS START ====
+{
+// ---- Extra levels (19–36): three more per chapter ----
+const fx = (v, d = 2) => (+v).toFixed(d);
+const tnd = d => Math.tan(d * D2R), snd = d => Math.sin(d * D2R), csd = d => Math.cos(d * D2R);
+const SAG = {L:30, m:0.8, P:80, P0:50, A:3, E:200};                      // m, kg, N, N, mm², GPa
+const SAG_w = SAG.m * 9.81 / SAG.L, SAG_c = SAG_w ** 2 * SAG.L ** 3 / (24 * SAG.P ** 2) * 1000;   // mm
+const SAG_t = (SAG.P - SAG.P0) * SAG.L / (SAG.A * 1e-6 * SAG.E * 1e9) * 1000;                      // mm
+const EP = {s:3, n:4, a:50, b:20, sa:0.01, sb:0.01};
+const EP_sum = EP.s * Math.sqrt(EP.n), EP_A = Math.hypot(EP.b * EP.sa, EP.a * EP.sb);
+const WM = [[125.430, 0.010], [125.445, 0.020]];
+const WM_x = WM.reduce((s, [x, sd]) => s + x / sd ** 2, 0) / WM.reduce((s, [, sd]) => s + 1 / sd ** 2, 0);
+const RF = {bm:50, bs1:1.425, is1:2.110, fs1:0.875, bs2:1.650, fs2:2.345};
+const RF_is = RF.bm + RF.bs1 - RF.is1, RF_tp = RF.bm + RF.bs1 - RF.fs1, RF_end = RF_tp + RF.bs2 - RF.fs2;
+const CR = {K1:1.2, K2:0.3};
+const CR_c = K => 0.0675 * K * K;
+const TH = {hd:85, va:12.5, hi:1.55, hp:1.80, rl:20};
+const TH_dv = TH.hd * tnd(TH.va), TH_rl = TH.rl + TH.hi + TH_dv - TH.hp;
+const CO = {A:[1000, 2000], B:[1150, 1900]};
+const CO_dE = CO.B[0] - CO.A[0], CO_dN = CO.B[1] - CO.A[1], CO_L = Math.hypot(CO_dE, CO_dN);
+const CO_brg = (Math.atan2(CO_dE, CO_dN) / D2R + 360) % 360;
+const MAG = {mb:74.25, dec:3.5};
+const MS = {lat:52.30, dep:-31.10};
+const MS_L = Math.hypot(MS.lat, MS.dep), MS_brg = (Math.atan2(-MS.dep, -MS.lat) / D2R + 360) % 360;
+const TC = {E:500, N:800, L:120, brg:60};
+const AM = {k:20, n:7};
+const OFF = {h:10, y:[0, 4.2, 6.1, 5.8, 3.5, 2.0, 0]};
+const OFF_tr = OFF.h * (OFF.y[0] / 2 + OFF.y.slice(1, -1).reduce((a, b) => a + b, 0) + OFF.y[6] / 2);
+const OFF_si = OFF.h / 3 * (OFF.y[0] + OFF.y[6] + 4 * (OFF.y[1] + OFF.y[3] + OFF.y[5]) + 2 * (OFF.y[2] + OFF.y[4]));
+const PM = {A1:42, Am:29, A2:18, L:30};
+const PM_ea = PM.L * (PM.A1 + PM.A2) / 2, PM_pr = PM.L / 6 * (PM.A1 + 4 * PM.Am + PM.A2);
+const BP = {a:100, h1:[1.2, 1.6, 2.0, 1.4], h2:[1.8, 1.5]};
+const BP_V = BP.a / 4 * (BP.h1.reduce((a, b) => a + b, 0) + 2 * BP.h2.reduce((a, b) => a + b, 0));
+const DA = {R:300, c:20, c1:12.4};
+const DA_d = DA.c / (2 * DA.R) / D2R, DA_d1 = DA.c1 / (2 * DA.R) / D2R;
+const SP = {V:80, C:0.6, R:300};
+const SP_v = SP.V / 3.6, SP_L = SP_v ** 3 / (SP.C * SP.R);
+const SV2 = {g1:-3, g2:2, L:200, z:50};
+const SV2_x = -SV2.g1 * SV2.L / (SV2.g2 - SV2.g1), SV2_z = SV2.z + SV2.g1 / 100 * SV2_x + (SV2.g2 - SV2.g1) / 100 / (2 * SV2.L) * SV2_x ** 2;
+
+LEVELS.push(
+  // ===== Measurement and errors =====
+  {id:19, ch:'err', art:'x_sag', name:'Tape in the air', tag:'Calculation',
+   tagline:'Sag and tension corrections',
+   brief:`Over rough rocks, the crew holds the ${SAG.L} m steel tape off the ground, supported only at its ends. The tape weighs ${SAG.m} kg, is pulled at ${SAG.P} N (standardised at ${SAG.P0} N), and has a cross-section of ${SAG.A} mm² (E = ${SAG.E} GPa).`,
+   facts:[[`${SAG.L} m`,'tape'],[`${SAG.m} kg`,'tape mass'],[`${SAG.P} N`,'pull'],[`${SAG.P0} N`,'standard pull']],
+   steps:[
+    {type:'num', key:'sv2_sag', title:'Sag correction', unit:'mm',
+     prompt:'What is the sag correction (as a size)?', eq:'C<sub>s</sub> = w²L³ / (24P²), w in N/m', answer:SAG_c, rel:0.01,
+     traps:[{id:'sv2_sagP', v:SAG_w ** 2 * SAG.L ** 3 / (24 * SAG.P) * 1000, lab:'Forgot to square the tension in the sag correction', msg:'The pull is squared in the denominator.'},
+            {id:'sv2_sagkg', v:(SAG.m / SAG.L) ** 2 * SAG.L ** 3 / (24 * SAG.P ** 2) * 1000, lab:'Used tape mass in kg instead of weight in newtons', msg:'w is weight per metre: multiply mass by 9.81.'}],
+     hint:'w = 0.8 × 9.81 / 30 N/m.'},
+    {type:'num', key:'sv2_ten', title:'Tension correction', unit:'mm',
+     prompt:'What is the tension correction?', eq:'C<sub>p</sub> = (P − P₀)L / (AE)', answer:SAG_t, rel:0.01,
+     traps:[{id:'sv2_tenP', v:SAG.P * SAG.L / (SAG.A * 1e-6 * SAG.E * 1e9) * 1000, lab:'Used the full pull instead of the pull above standard', msg:'Only the extra 30 N stretches the tape beyond its standard length.'}],
+     hint:'AE = 3 × 10⁻⁶ × 200 × 10⁹ N.'},
+    {type:'choice', key:'sv2_tensign', title:'Signs',
+     prompt:'Which way do these corrections act on the measured length?',
+     options:[{t:'Sag is subtracted; extra tension is added', r:'ok', msg:'Right. A sagging tape reads long; a stretched tape reads short.'},
+      {t:'Both are added', r:'bad', lab:'Got the sign of the sag correction wrong', msg:'A sagging tape reads more than the straight distance, so subtract sag.'},
+      {t:'Both are subtracted', r:'bad', lab:'Got the sign of the tension correction wrong', msg:'A stretched tape reads short, so add the tension correction.'}]}],
+   debrief:`Sag takes off ${fx(SAG_c, 1)} mm and tension adds ${fx(SAG_t, 1)} mm. There is a “normal tension” where the two cancel.`},
+
+  {id:20, ch:'err', art:'repeat', name:'How errors add up', tag:'Calculation',
+   tagline:'Propagation of random errors',
+   brief:`A 120 m line is taped in ${EP.n} full lengths, each with a random error of ±${EP.s} mm. Then the resort lawn is measured as ${EP.a} m × ${EP.b} m, each side ±${EP.sa * 100} cm.`,
+   facts:[[`±${EP.s} mm`,'per tape length'],[`${EP.n}`,'lengths'],[`${EP.a} × ${EP.b} m`,'lawn']],
+   steps:[
+    {type:'num', key:'sv2_epS', title:'Error in the total', unit:'mm',
+     prompt:'What is the standard error of the 120 m line?', eq:'σ = σ₁ √n', answer:EP_sum, rel:0.01,
+     traps:[{id:'sv2_epLin', v:EP.s * EP.n, lab:'Added random errors directly instead of in quadrature', msg:'Random errors partly cancel: they add as √n.'}],
+     hint:'3 × √4.'},
+    {type:'num', key:'sv2_epA', title:'Error in the area', unit:'m²',
+     prompt:'What is the standard error of the lawn area?', eq:'σ<sub>A</sub> = √((b σ<sub>a</sub>)² + (a σ<sub>b</sub>)²)', answer:EP_A, rel:0.01,
+     traps:[{id:'sv2_epAlin', v:EP.b * EP.sa + EP.a * EP.sb, lab:'Added error terms directly instead of in quadrature', msg:'Combine independent errors with a square root of sums of squares.'}],
+     hint:'√(0.2² + 0.5²).'},
+    {type:'choice', key:'sv2_epwhich', title:'Improve the area',
+     prompt:'Which side should Nadia measure more carefully to cut the area error most?',
+     options:[{t:'The 20 m side, because its error is multiplied by the longer 50 m side', r:'ok', msg:'Right. The short side’s error term is 50 × 0.01 = 0.5 m².'},
+      {t:'The 50 m side, because it is longer', r:'bad', lab:'Assumed the longer measurement dominates area error', msg:'Each side’s error is multiplied by the other side.'},
+      {t:'Both equally', r:'mid', lab:'Ignored how error terms are weighted', msg:'The terms differ: 0.2 versus 0.5 m².'}]}],
+   debrief:`Random errors add in quadrature: ±${fx(EP_sum, 0)} mm on the line and ±${fx(EP_A)} m² on the lawn.`},
+
+  {id:21, ch:'err', art:'target', name:'Blunders, bias and scatter', tag:'Concepts',
+   tagline:'And the weighted mean',
+   brief:'Two crews measured the same baseline. Nadia wants the best combined value and a quick check on error types.',
+   facts:WM.map(([x, sd], k) => [`${x.toFixed(3)} m`, `crew ${k + 1}, ±${sd} m`]),
+   steps:[
+    {type:'match', key:'sv2_bbmatch', title:'Name the error',
+     prompt:'Classify each error.', choices:['Blunder','Systematic','Random'],
+     items:[{t:'Writing 21.45 as 12.45', ans:'Blunder'},{t:'A tape that is 5 mm too long', ans:'Systematic'},{t:'Small scatter in repeated readings', ans:'Random'},{t:'Not correcting for temperature', ans:'Systematic'}],
+     okMsg:'Right. Blunders are mistakes, systematic errors have a cause you can correct, random ones scatter.', lab:'Misclassified a survey error'},
+    {type:'num', key:'sv2_bbwm', title:'Weighted mean', unit:'m',
+     prompt:'Weight each crew by 1/σ². What is the weighted mean length?', eq:'x̄ = Σ(x/σ²) / Σ(1/σ²)', answer:WM_x, abs:0.001,
+     traps:[{id:'sv2_bbavg', v:(WM[0][0] + WM[1][0]) / 2, abs:0.0005, lab:'Used a simple average for measurements of different precision', msg:'The more precise crew deserves more weight: four times as much here.'}],
+     hint:'Weights 10 000 and 2500, so 4 : 1.'},
+    {type:'choice', key:'sv2_bbrep', title:'Repeat measurements',
+     prompt:'Will repeating a measurement many times remove a systematic error?',
+     options:[{t:'No. It reduces random error only', r:'ok', msg:'Right. A long tape stays long however often you use it.'},
+      {t:'Yes, it averages out', r:'bad', lab:'Thought repetition removes systematic errors', msg:'Systematic errors repeat with the same sign, so they don’t average out.'},
+      {t:'Only if you use a different crew', r:'mid', lab:'Thought changing crew fixes instrument bias', msg:'Different people with the same long tape still read long.'}]}],
+   debrief:`The weighted mean is ${fx(WM_x, 3)} m. Correct systematic errors, catch blunders with checks, and reduce random error by repetition.`},
+
+  // ===== Levelling =====
+  {id:22, ch:'lev', art:'level', name:'Rise and fall booking', tag:'Calculation',
+   tagline:'The field book, line by line',
+   brief:`From benchmark BM (RL ${RF.bm.toFixed(3)} m): backsight ${RF.bs1}, intermediate sight ${RF.is1} on the pool corner, foresight ${RF.fs1} on a change point. Move the level: backsight ${RF.bs2}, foresight ${RF.fs2} on the spa floor.`,
+   facts:[[`${RF.bm.toFixed(3)} m`,'BM'],[`${RF.bs1} / ${RF.is1} / ${RF.fs1}`,'BS / IS / FS'],[`${RF.bs2} / ${RF.fs2}`,'BS / FS']],
+   steps:[
+    {type:'num', key:'sv2_rfis', title:'Pool corner RL', unit:'m',
+     prompt:'What is the reduced level of the pool corner?', eq:'fall = BS − IS', answer:RF_is, abs:0.002,
+     traps:[{id:'sv2_rfisr', v:RF.bm - RF.bs1 + RF.is1, abs:0.002, lab:'Reversed rise and fall', msg:'A bigger staff reading means lower ground: this is a fall.'}],
+     hint:'1.425 − 2.110 = −0.685.'},
+    {type:'num', key:'sv2_rftp', title:'Change point RL', unit:'m',
+     prompt:'What is the RL of the change point?', eq:'RL = RL<sub>prev</sub> + rise', answer:RF_tp, abs:0.002,
+     traps:[{id:'sv2_rftpi', v:RF_is - (RF.is1 - RF.fs1), abs:0.002, lab:'Applied a rise as a fall between consecutive readings', msg:'From 2.110 to 0.875 the staff reading drops, so the ground rises 1.235 m.'}],
+     hint:'Rise from the IS to the FS.'},
+    {type:'num', key:'sv2_rfend', title:'Spa floor RL', unit:'m',
+     prompt:'What is the RL of the spa floor?', eq:'Check: ΣBS − ΣFS = last RL − first RL', answer:RF_end, abs:0.002,
+     traps:[{id:'sv2_rfendis', v:RF.bm + RF.bs1 + RF.bs2 - RF.fs1 - RF.fs2 - RF.is1, abs:0.002, lab:'Included an intermediate sight in the ΣBS − ΣFS check', msg:'Intermediate sights are not part of the arithmetic check.'}],
+     hint:'1.650 − 2.345 = −0.695.'}],
+   debrief:`Pool corner ${fx(RF_is, 3)} m, change point ${fx(RF_tp, 3)} m, spa floor ${fx(RF_end, 3)} m. Always run ΣBS − ΣFS as a check.`},
+
+  {id:23, ch:'lev', art:'wadi', name:'Long sights over the bay', tag:'Calculation',
+   tagline:'Curvature and refraction',
+   brief:`Nadia needs a level carried across the bay with a ${CR.K1} km sight. She asks how much the Earth’s curve and air refraction affect the reading.`,
+   facts:[[`${CR.K1} km`,'long sight'],[`${CR.K2 * 1000} m`,'normal sight'],['0.0675 K²','combined, m (K in km)']],
+   steps:[
+    {type:'num', key:'sv2_crL', title:'Correction over the bay', unit:'m',
+     prompt:'What is the combined curvature and refraction correction for 1.2 km?', eq:'c = 0.0675 K²', answer:CR_c(CR.K1), rel:0.01,
+     traps:[{id:'sv2_crK', v:0.0675 * CR.K1, lab:'Forgot to square the distance in curvature correction', msg:'The correction grows with distance squared.'},
+            {id:'sv2_crC', v:0.0785 * CR.K1 ** 2, lab:'Used curvature alone without refraction', msg:'Refraction bends the sight line down and offsets about 1/7 of curvature: use 0.0675.'}],
+     hint:'0.0675 × 1.44.'},
+    {type:'num', key:'sv2_crS', title:'At a normal sight', unit:'mm',
+     prompt:'What is the correction for a 300 m sight, in mm?', eq:'c = 0.0675 K²', answer:CR_c(CR.K2) * 1000, rel:0.01,
+     traps:[{id:'sv2_crSm', v:CR_c(CR.K2), lab:'Gave metres when millimetres were asked', msg:'Multiply by 1000.'}],
+     hint:'K = 0.3.'},
+    {type:'choice', key:'sv2_crfix', title:'Cancel it',
+     prompt:'How do surveyors cancel curvature and refraction in ordinary levelling?',
+     options:[{t:'Keep backsight and foresight lengths equal', r:'ok', msg:'Right. Equal sights get equal corrections, which cancel.'},
+      {t:'Level only at night', r:'mid', lab:'Thought night work removes curvature', msg:'Night reduces shimmer, but curvature stays. Equal sights cancel it.'},
+      {t:'Use a longer staff', r:'bad', lab:'Thought staff length affects curvature', msg:'Staff length doesn’t change the Earth’s curve.'}]}],
+   debrief:`Over the bay, the correction is ${fx(CR_c(CR.K1), 3)} m, but only ${fx(CR_c(CR.K2) * 1000, 1)} mm at 300 m. Balance your sights and it cancels.`},
+
+  {id:24, ch:'lev', art:'x_trig', name:'Height of the lighthouse balcony', tag:'Calculation',
+   tagline:'Trigonometric heighting',
+   brief:`The total station sits on a station with RL ${TH.rl.toFixed(2)} m, instrument height ${TH.hi} m. To a prism on the lighthouse balcony it reads a horizontal distance of ${TH.hd} m and a vertical angle of +12°30′. The prism pole is ${TH.hp} m.`,
+   facts:[[`${TH.rl.toFixed(2)} m`,'station RL'],[`${TH.hd} m`,'horizontal distance'],['+12°30′','vertical angle'],[`${TH.hi} / ${TH.hp} m`,'HI / prism']],
+   steps:[
+    {type:'num', key:'sv2_thdv', title:'Vertical component', unit:'m',
+     prompt:'What is the vertical distance from instrument to prism?', eq:'ΔV = HD tan α', answer:TH_dv, rel:0.005,
+     traps:[{id:'sv2_thsin', v:TH.hd * snd(TH.va), lab:'Used sine with a horizontal distance', msg:'With horizontal distance, use tan. Sine goes with slope distance.'}],
+     hint:'85 × tan 12.5°.'},
+    {type:'num', key:'sv2_thrl', title:'Balcony RL', unit:'m',
+     prompt:'What is the RL of the balcony floor where the prism pole stands?', eq:'RL = RL<sub>stn</sub> + HI + ΔV − h<sub>prism</sub>', answer:TH_rl, abs:0.01,
+     traps:[{id:'sv2_thsig', v:TH.rl - TH.hi + TH_dv + TH.hp, abs:0.01, lab:'Got the signs of instrument and prism heights backwards', msg:'Add the instrument height, subtract the prism height.'},
+            {id:'sv2_thnoh', v:TH.rl + TH_dv, abs:0.01, lab:'Left out instrument and target heights', msg:'Include HI and the prism height.'}],
+     hint:'20 + 1.55 + ΔV − 1.80.'},
+    {type:'choice', key:'sv2_thwhen', title:'When to use it',
+     prompt:'Why use trig heighting instead of a spirit level here?',
+     options:[{t:'The height difference is large and hard to reach with a staff', r:'ok', msg:'Right. Trig heighting handles steep, inaccessible targets.'},
+      {t:'It is always more accurate', r:'bad', lab:'Thought trig heighting beats spirit levelling for accuracy', msg:'Spirit levelling is more precise over short, flat runs.'},
+      {t:'Spirit levels don’t work near the sea', r:'bad', lab:'Gave a false reason for avoiding levelling', msg:'They work fine; the problem is the height difference.'}]}],
+   debrief:`The balcony floor is at RL ${fx(TH_rl, 2)} m. Trig heighting needs HI, target height and the right trig function.`},
+
+  // ===== Angles and bearings =====
+  {id:25, ch:'ang', art:'compass', name:'Bearing from coordinates', tag:'Calculation',
+   tagline:'Inverse calculation',
+   brief:`Two control points: A (E ${CO.A[0]}, N ${CO.A[1]}) and B (E ${CO.B[0]}, N ${CO.B[1]}) in metres. Nadia wants the distance and whole-circle bearing A→B.`,
+   facts:[[`${CO.A.join(', ')}`,'A (E, N)'],[`${CO.B.join(', ')}`,'B (E, N)']],
+   steps:[
+    {type:'num', key:'sv2_coL', title:'Distance AB', unit:'m',
+     prompt:'What is the horizontal distance AB?', eq:'L = √(ΔE² + ΔN²)', answer:CO_L, rel:0.002,
+     traps:[{id:'sv2_coLs', v:Math.abs(CO_dE) + Math.abs(CO_dN), lab:'Added coordinate differences instead of using Pythagoras', msg:'Square, add, square root.'}],
+     hint:'ΔE = 150, ΔN = −100.'},
+    {type:'num', key:'sv2_cob', title:'Bearing A→B', unit:'°',
+     prompt:'What is the whole-circle bearing from A to B (in decimal degrees)?', eq:'θ = atan2(ΔE, ΔN)', answer:CO_brg, abs:0.05,
+     traps:[{id:'sv2_cobq', v:Math.atan(Math.abs(CO_dE / CO_dN)) / D2R, abs:0.05, lab:'Ignored the quadrant when converting arctan to a bearing', msg:'ΔN is negative and ΔE positive, so the line points south-east: 180° − 56.3°.'},
+            {id:'sv2_cobback', v:(CO_brg + 180) % 360, abs:0.05, lab:'Gave the back bearing B→A instead of A→B', msg:'Work from A to B: ΔE = E<sub>B</sub> − E<sub>A</sub>, ΔN = N<sub>B</sub> − N<sub>A</sub>.'}],
+     hint:'Draw it first: which quadrant?'},
+    {type:'choice', key:'sv2_coqd', title:'Quadrant bearing',
+     prompt:'How would you write this as a quadrant bearing?',
+     options:[{t:'S 56°19′ E', r:'ok', msg:'Right. 180° − 123°41′ = 56°19′ east of south.'},
+      {t:'N 56°19′ E', r:'bad', lab:'Put a south-east line in the north-east quadrant', msg:'ΔN is negative, so it is south of east-west.'},
+      {t:'S 33°41′ E', r:'bad', lab:'Measured a quadrant bearing from the east-west line', msg:'Quadrant bearings are measured from north or south.'}]}],
+   debrief:`AB is ${fx(CO_L, 2)} m on a bearing of ${dms(CO_brg)}. Sketch the quadrant before trusting the calculator.`},
+
+  {id:26, ch:'ang', art:'x_decl', name:'Magnetic to true', tag:'Calculation',
+   tagline:'Declination',
+   brief:`An old site plan gives a boundary’s magnetic bearing as 74°15′. The local magnetic declination is ${MAG.dec}° east (3°30′ E).`,
+   facts:[['74°15′','magnetic bearing'],['3°30′ E','declination']],
+   steps:[
+    {type:'num', key:'sv2_mgT', title:'True bearing', unit:'°',
+     prompt:'What is the true bearing in decimal degrees?', eq:'True = magnetic + east declination', answer:MAG.mb + MAG.dec, abs:0.02,
+     traps:[{id:'sv2_mgW', v:MAG.mb - MAG.dec, abs:0.02, lab:'Subtracted an east declination', msg:'East declination: magnetic north is east of true, so add it.'}],
+     hint:'74.25 + 3.5.'},
+    {type:'num', key:'sv2_mgB', title:'True back bearing', unit:'°',
+     prompt:'What is the true back bearing of the same line?', eq:'Back bearing = bearing ± 180°', answer:MAG.mb + MAG.dec + 180, abs:0.02,
+     traps:[{id:'sv2_mgB90', v:MAG.mb + MAG.dec + 90, abs:0.02, lab:'Added 90° instead of 180° for a back bearing', msg:'The reverse direction is 180° away.'}],
+     hint:'Add 180°.'},
+    {type:'choice', key:'sv2_mgwhy', title:'Old plans',
+     prompt:'Why must old magnetic bearings be treated with care?',
+     options:[{t:'Declination changes over the years, so the plan’s value may be out of date', r:'ok', msg:'Right. Note the date of the survey and correct with the declination for that date.'},
+      {t:'Compasses were less accurate in the past', r:'mid', lab:'Blamed old instruments instead of changing declination', msg:'Partly, but the bigger issue is that magnetic north moves.'},
+      {t:'True north moves every year', r:'bad', lab:'Thought true north drifts', msg:'True north is fixed; magnetic north wanders.'}]}],
+   debrief:`True bearing ${fx(MAG.mb + MAG.dec, 2)}°, back bearing ${fx(MAG.mb + MAG.dec + 180, 2)}°. With an east declination add it; with a west declination subtract it.`},
+
+  {id:27, ch:'ang', art:'carry', name:'Face left, face right', tag:'Concepts',
+   tagline:'Good angle-measuring habits',
+   brief:'Before the boundary traverse, Nadia checks that you know why the crew turns the telescope over and measures every angle twice.',
+   facts:[['FL + FR','two faces'],['mean','cancels many errors']],
+   steps:[
+    {type:'multi', key:'sv2_ffcancel', title:'What do two faces cancel?',
+     prompt:'Averaging face-left and face-right readings cancels which errors?',
+     options:[{t:'Collimation error', ok:true},{t:'Trunnion axis tilt', ok:true},{t:'Vertical index error (for vertical angles)', ok:true},{t:'Not levelling the instrument', ok:false, lab:'Thought two-face readings cancel a mislevelled instrument'}],
+     okMsg:'Right. Instrument axis errors cancel; poor levelling does not.', missLab:'Missed which errors two-face readings cancel'},
+    {type:'match', key:'sv2_ffmatch', title:'Match the term',
+     prompt:'Match each term.', choices:['Horizontal angle','Zenith angle','Azimuth'],
+     items:[{t:'Angle between two lines in the horizontal plane', ans:'Horizontal angle'},{t:'Angle down from straight up', ans:'Zenith angle'},{t:'Clockwise angle from north', ans:'Azimuth'}],
+     okMsg:'Right.', lab:'Mixed up angle terms'},
+    {type:'choice', key:'sv2_ffcent', title:'Centring',
+     prompt:'Why does centring over the mark matter most on short lines?',
+     options:[{t:'A small offset is a large angle error when the line is short', r:'ok', msg:'Right. 5 mm over 10 m is about 100″; over 500 m, only 2″.'},
+      {t:'Short lines need more precise distances', r:'bad', lab:'Linked centring to distance accuracy', msg:'The issue is angle error from the offset.'},
+      {t:'It doesn’t matter on short lines', r:'bad', lab:'Reversed the effect of centring error', msg:'Short lines are the most sensitive.'}]}],
+   debrief:'Measure on both faces, centre carefully, and be extra careful on short legs.'},
+
+  // ===== Traversing =====
+  {id:28, ch:'trav', art:'misclose', name:'The missing leg', tag:'Calculation',
+   tagline:'Close the traverse by calculation',
+   brief:`A closed traverse around the hotel plot has one leg that couldn’t be measured because a crane was in the way. The known legs sum to ΣLat = +${MS.lat} m and ΣDep = ${MS.dep} m.`,
+   facts:[[`+${MS.lat} m`,'ΣLat known'],[`${MS.dep} m`,'ΣDep known']],
+   steps:[
+    {type:'num', key:'sv2_msL', title:'Missing leg length', unit:'m',
+     prompt:'How long is the missing leg?', eq:'L = √(Lat² + Dep²)', answer:MS_L, rel:0.002,
+     traps:[{id:'sv2_msLs', v:MS.lat - MS.dep, lab:'Added latitude and departure instead of using Pythagoras', msg:'They are perpendicular components.'}],
+     hint:'Its lat and dep cancel the known sums.'},
+    {type:'num', key:'sv2_msB', title:'Missing leg bearing', unit:'°',
+     prompt:'What is its whole-circle bearing?', eq:'Lat = −52.30, Dep = +31.10', answer:MS_brg, abs:0.05,
+     traps:[{id:'sv2_msBr', v:(MS_brg + 180) % 360, abs:0.05, lab:'Gave the reverse bearing of the missing leg', msg:'The missing leg must cancel the others: its lat is negative and dep positive, so it heads south-east.'}],
+     hint:'South-east quadrant.'},
+    {type:'choice', key:'sv2_msrisk', title:'The catch',
+     prompt:'What is the risk of computing a leg instead of measuring it?',
+     options:[{t:'All the traverse errors end up in that leg, with no check left', r:'ok', msg:'Right. A computed leg closes perfectly by definition.'},
+      {t:'It is less precise than a tape', r:'mid', lab:'Missed that a computed leg removes the closure check', msg:'Precision isn’t the main issue; losing the check is.'},
+      {t:'There is no risk', r:'bad', lab:'Ignored loss of redundancy in a computed leg', msg:'Without a closure check, blunders go unnoticed.'}]}],
+   debrief:`The missing leg is ${fx(MS_L, 2)} m at ${dms(MS_brg)}. Remember it carries every error, unchecked.`},
+
+  {id:29, ch:'trav', art:'latdep', name:'From bearing to coordinates', tag:'Calculation',
+   tagline:'Set out the gatehouse',
+   brief:`From control point A (E ${TC.E.toFixed(3)}, N ${TC.N.toFixed(3)}), the gatehouse corner B is ${TC.L} m away on a bearing of ${TC.brg}°.`,
+   facts:[[`${TC.E}, ${TC.N}`,'A (E, N)'],[`${TC.L} m`,'distance'],[`${TC.brg}°`,'bearing']],
+   steps:[
+    {type:'num', key:'sv2_tcE', title:'Easting of B', unit:'m',
+     prompt:'What is the easting of B?', eq:'E<sub>B</sub> = E<sub>A</sub> + L sin θ', answer:TC.E + TC.L * snd(TC.brg), abs:0.005,
+     traps:[{id:'sv2_tcEc', v:TC.E + TC.L * csd(TC.brg), abs:0.005, lab:'Used cosine for the departure', msg:'With bearings from north, departure (east) uses sine.'}],
+     hint:'120 sin 60°.'},
+    {type:'num', key:'sv2_tcN', title:'Northing of B', unit:'m',
+     prompt:'What is the northing of B?', eq:'N<sub>B</sub> = N<sub>A</sub> + L cos θ', answer:TC.N + TC.L * csd(TC.brg), abs:0.005,
+     traps:[{id:'sv2_tcNs', v:TC.N + TC.L * snd(TC.brg), abs:0.005, lab:'Used sine for the latitude', msg:'Latitude (north) uses cosine of the bearing.'}],
+     hint:'120 cos 60°.'},
+    {type:'choice', key:'sv2_tcchk', title:'Check it',
+     prompt:'How should the crew check the set-out point B?',
+     options:[{t:'Measure to B from a second control point', r:'ok', msg:'Right. An independent check catches set-out blunders.'},
+      {t:'Re-measure from A with the same numbers', r:'mid', lab:'Checked a set-out point with the same data', msg:'That repeats any blunder in the bearing or coordinates.'},
+      {t:'No check is needed with a total station', r:'bad', lab:'Skipped set-out checks', msg:'Every set-out point needs an independent check.'}]}],
+   debrief:`B is at E ${fx(TC.E + TC.L * snd(TC.brg), 3)}, N ${fx(TC.N + TC.L * csd(TC.brg), 3)}. Departure uses sine, latitude cosine.`},
+
+  {id:30, ch:'trav', art:'pentagon', name:'Allowable angular misclosure', tag:'Concepts',
+   tagline:'Is the traverse good enough?',
+   brief:`The resort boundary traverse has ${AM.n} angles. The specification allows ${AM.k}″√n of angular misclosure.`,
+   facts:[[`${AM.n}`,'angles'],[`${AM.k}″√n`,'allowance']],
+   steps:[
+    {type:'num', key:'sv2_amA', title:'Allowance', unit:'″',
+     prompt:'What is the allowable angular misclosure in seconds?', eq:'allow = k √n', answer:AM.k * Math.sqrt(AM.n), rel:0.01,
+     traps:[{id:'sv2_amn', v:AM.k * AM.n, lab:'Multiplied by n instead of √n for an angular allowance', msg:'Random angle errors grow with √n.'}],
+     hint:'20 × √7.'},
+    {type:'match', key:'sv2_amrule', title:'Which adjustment?',
+     prompt:'Match each adjustment to its use.', choices:['Compass (Bowditch) rule','Transit rule','Least squares'],
+     items:[{t:'Distances and angles similarly precise; most common by hand', ans:'Compass (Bowditch) rule'},{t:'Angles much more precise than distances', ans:'Transit rule'},{t:'Rigorous adjustment with weights, done by software', ans:'Least squares'}],
+     okMsg:'Right.', lab:'Mismatched traverse adjustment methods'},
+    {type:'choice', key:'sv2_amover', title:'Over the limit',
+     prompt:'The angular misclosure is 95″. What next?',
+     options:[{t:'Find the problem and re-measure; don’t adjust', r:'ok', msg:'Right. Over the limit suggests a blunder. Look for it first.'},
+      {t:'Spread the 95″ equally over the angles', r:'bad', lab:'Adjusted out a misclosure above the allowance', msg:'Adjustment is only for small random errors within the allowance.'},
+      {t:'Accept it; it is only seconds', r:'bad', lab:'Accepted an out-of-tolerance misclosure', msg:'95″ is well over the 53″ allowance.'}]}],
+   debrief:`Allowance ${fx(AM.k * Math.sqrt(AM.n), 0)}″. Within it, adjust; outside it, find the blunder.`},
+
+  // ===== Areas, volumes, contours =====
+  {id:31, ch:'area', art:'x_offsets', name:'Area along the beach', tag:'Calculation',
+   tagline:'Trapezoidal versus Simpson’s rule',
+   brief:`The beach lawn runs between a straight survey line and a curved shoreline. Offsets every ${OFF.h} m are ${OFF.y.join(', ')} m.`,
+   facts:[[`${OFF.h} m`,'spacing'],[`${OFF.y.length}`,'offsets'],[OFF.y.join(', '),'offsets (m)']],
+   steps:[
+    {type:'num', key:'sv2_oftr', title:'Trapezoidal rule', unit:'m²',
+     prompt:'What area does the trapezoidal rule give?', eq:'A = h (y₁/2 + y₂ + … + y<sub>n</sub>/2)', answer:OFF_tr, rel:0.005,
+     traps:[{id:'sv2_ofavg', v:OFF.y.reduce((a, b) => a + b, 0) / OFF.y.length * OFF.h * (OFF.y.length - 1), lab:'Multiplied the plain average offset by the line length', msg:'The end offsets need half weight. Use the trapezoidal formula.'}],
+     hint:'Sum of interior offsets × 10.'},
+    {type:'num', key:'sv2_ofsi', title:'Simpson’s rule', unit:'m²',
+     prompt:'What area does Simpson’s rule give?', eq:'A = h/3 (y₁ + y<sub>n</sub> + 4Σodd + 2Σeven)', answer:OFF_si, rel:0.005,
+     traps:[{id:'sv2_ofsiw', v:OFF.h / 3 * (4 * (OFF.y[2] + OFF.y[4]) + 2 * (OFF.y[1] + OFF.y[3] + OFF.y[5])), lab:'Swapped the 4 and 2 weights in Simpson’s rule', msg:'The second, fourth, sixth offsets get weight 4.'}],
+     hint:'Offsets 2, 4, 6 get ×4; 3, 5 get ×2.'},
+    {type:'choice', key:'sv2_ofwhich', title:'Which is better?',
+     prompt:'For a smoothly curving shoreline, which is usually more accurate?',
+     options:[{t:'Simpson’s rule, which fits parabolas between offsets', r:'ok', msg:'Right. It needs an even number of intervals, which we have.'},
+      {t:'The trapezoidal rule, because it is simpler', r:'bad', lab:'Equated simpler with more accurate', msg:'Straight lines cut corners on a curve.'},
+      {t:'They are always identical', r:'bad', lab:'Thought the two rules always agree', msg:'They differ here by 8 m².'}]}],
+   debrief:`Trapezoidal ${fx(OFF_tr, 0)} m², Simpson ${fx(OFF_si, 0)} m². Simpson needs an even number of intervals.`},
+
+  {id:32, ch:'area', art:'endarea', name:'Prismoidal cut', tag:'Calculation',
+   tagline:'Better than averaging end areas',
+   brief:`A ${PM.L} m stretch of the resort road has cut cross-sections of ${PM.A1} m² and ${PM.A2} m² at its ends, and ${PM.Am} m² at the middle.`,
+   facts:[[`${PM.A1} m²`,'start'],[`${PM.Am} m²`,'middle'],[`${PM.A2} m²`,'end'],[`${PM.L} m`,'length']],
+   steps:[
+    {type:'num', key:'sv2_pmea', title:'End-area volume', unit:'m³',
+     prompt:'What volume does the average end-area method give?', eq:'V = L (A₁ + A₂)/2', answer:PM_ea, rel:0.005,
+     traps:[{id:'sv2_pmeam', v:PM.L * PM.Am, lab:'Used the middle area times length for the end-area method', msg:'The end-area method uses only the two end areas.'}],
+     hint:'30 × 30.'},
+    {type:'num', key:'sv2_pmpr', title:'Prismoidal volume', unit:'m³',
+     prompt:'What volume does the prismoidal formula give?', eq:'V = L/6 (A₁ + 4A<sub>m</sub> + A₂)', answer:PM_pr, rel:0.005,
+     traps:[{id:'sv2_pmpr3', v:PM.L / 3 * (PM.A1 + 4 * PM.Am + PM.A2), lab:'Used L/3 instead of L/6 in the prismoidal formula', msg:'The prismoidal formula has L/6 in front.'}],
+     hint:'5 × (42 + 116 + 18).'},
+    {type:'choice', key:'sv2_pmwhy', title:'Which to pay for?',
+     prompt:'The contractor is paid by volume. Which method is fairer here?',
+     options:[{t:'Prismoidal, because the middle section shows the real shape', r:'ok', msg:'Right. End areas overestimate by 20 m³ here.'},
+      {t:'End areas, because it is the bigger number', r:'bad', lab:'Chose a method by which number is larger', msg:'Fair payment needs the more accurate method.'},
+      {t:'Either; the difference is always zero', r:'bad', lab:'Thought both methods always agree', msg:'They agree only if the area varies linearly.'}]}],
+   debrief:`End areas give ${PM_ea} m³, prismoidal ${PM_pr} m³. Use the prismoidal correction when sections vary a lot.`},
+
+  {id:33, ch:'area', art:'x_grid', name:'The borrow pit', tag:'Calculation',
+   tagline:'Spot heights on a grid',
+   brief:`Two 10 m × 10 m grid squares mark a borrow pit for road fill. Cut depths at the four outer corners are ${BP.h1.join(', ')} m; at the two shared middle points ${BP.h2.join(' and ')} m.`,
+   facts:[['10 × 10 m','each square'],[BP.h1.join(', '),'corner depths'],[BP.h2.join(', '),'shared points']],
+   steps:[
+    {type:'num', key:'sv2_bpV', title:'Volume', unit:'m³',
+     prompt:'What volume will be dug?', eq:'V = (A/4)(Σh₁ + 2Σh₂)', answer:BP_V, rel:0.005,
+     traps:[{id:'sv2_bpV1', v:BP.a / 4 * (BP.h1.reduce((a, b) => a + b, 0) + BP.h2.reduce((a, b) => a + b, 0)), lab:'Gave shared grid points single weight', msg:'A point shared by two squares counts twice.'}],
+     hint:'25 × (6.2 + 2 × 3.3).'},
+    {type:'num', key:'sv2_bpd', title:'Average depth', unit:'m',
+     prompt:'What is the average depth over the pit?', eq:'d = V / A<sub>total</sub>', answer:BP_V / (2 * BP.a), rel:0.005,
+     traps:[{id:'sv2_bpd6', v:(BP.h1.reduce((a, b) => a + b, 0) + BP.h2.reduce((a, b) => a + b, 0)) / 6, lab:'Averaged all spot heights without weights', msg:'Weighted average: divide the volume by 200 m².'}],
+     hint:'Total area 200 m².'},
+    {type:'choice', key:'sv2_bpbulk', title:'Trucks needed',
+     prompt:'Will the trucks carry exactly 320 m³?',
+     options:[{t:'No. Excavated soil bulks up, so the loose volume is larger', r:'ok', msg:'Right. Allow a bulking factor, often 10–30%.'},
+      {t:'Yes, volume doesn’t change', r:'bad', lab:'Ignored bulking of excavated soil', msg:'Loosened soil takes up more space.'},
+      {t:'No, it will be smaller', r:'bad', lab:'Thought excavated soil shrinks', msg:'It shrinks when compacted, but bulks when dug.'}]}],
+   debrief:`${BP_V} m³ in place, about ${fx(BP_V / 200, 1)} m deep on average. Remember bulking when ordering trucks.`},
+
+  // ===== Route curves =====
+  {id:34, ch:'curve', art:'hcurve', name:'Deflection angles', tag:'Calculation',
+   tagline:'Set out the bend with chords',
+   brief:`The resort road bend has radius ${DA.R} m. Pegs go every ${DA.c} m along the curve, after a first sub-chord of ${DA.c1} m from the tangent point.`,
+   facts:[[`${DA.R} m`,'radius'],[`${DA.c} m`,'chord'],[`${DA.c1} m`,'first sub-chord']],
+   steps:[
+    {type:'num', key:'sv2_dad', title:'Deflection per full chord', unit:'°',
+     prompt:'What is the deflection angle for one 20 m chord?', eq:'δ = c / (2R) rad', answer:DA_d, rel:0.005,
+     traps:[{id:'sv2_dad2', v:2 * DA_d, lab:'Used the arc’s central angle instead of half of it', msg:'The tangential deflection is half the central angle.'},
+            {id:'sv2_dadr', v:DA.c / (2 * DA.R), lab:'Gave radians when degrees were asked', msg:'Multiply by 180/π.'}],
+     hint:'20/600 rad.'},
+    {type:'num', key:'sv2_dad1', title:'First sub-chord', unit:'°',
+     prompt:'What is the deflection angle for the 12.4 m sub-chord?', eq:'δ₁ = c₁ / (2R) rad', answer:DA_d1, rel:0.005,
+     traps:[{id:'sv2_dad1f', v:DA_d, lab:'Used a full chord deflection for a sub-chord', msg:'Scale by the sub-chord length.'}],
+     hint:'12.4/600 rad.'},
+    {type:'choice', key:'sv2_datot', title:'Check at the end',
+     prompt:'At the far tangent point, the total deflection angle from the start should equal…',
+     options:[{t:'half the curve’s intersection angle Δ', r:'ok', msg:'Right. A great field check.'},
+      {t:'the full intersection angle Δ', r:'bad', lab:'Thought total deflection equals the full intersection angle', msg:'Deflections are half the central angles, so they total Δ/2.'},
+      {t:'90°', r:'bad', lab:'Assumed total deflection is always 90°', msg:'It depends on Δ.'}]}],
+   debrief:`Each 20 m chord deflects ${dms(DA_d)}; the sub-chord ${dms(DA_d1)}. The sum must come to Δ/2.`},
+
+  {id:35, ch:'curve', art:'bank', name:'Easing into the bend', tag:'Calculation',
+   tagline:'Transition spiral length',
+   brief:`Nadia adds transition spirals so drivers aren’t jolted into the ${SP.R} m curve. Design speed is ${SP.V} km/h, and the comfort limit on the rate of change of lateral acceleration is ${SP.C} m/s³.`,
+   facts:[[`${SP.V} km/h`,'design speed'],[`${SP.R} m`,'radius'],[`${SP.C} m/s³`,'C']],
+   steps:[
+    {type:'num', key:'sv2_spv', title:'Speed', unit:'m/s',
+     prompt:'Convert the design speed to m/s.', eq:'v = V / 3.6', answer:SP_v, rel:0.005,
+     traps:[{id:'sv2_spv36', v:SP.V * 3.6, lab:'Multiplied by 3.6 instead of dividing', msg:'km/h ÷ 3.6 = m/s.'}],
+     hint:'80 / 3.6.'},
+    {type:'num', key:'sv2_spL', title:'Spiral length', unit:'m',
+     prompt:'What transition length is needed?', eq:'L<sub>s</sub> = v³ / (C R)', answer:SP_L, rel:0.01,
+     traps:[{id:'sv2_spLk', v:SP.V ** 3 / (SP.C * SP.R), lab:'Used km/h in a formula needing m/s', msg:'Convert speed to m/s first.'},
+            {id:'sv2_spL2', v:SP_v ** 2 / (SP.C * SP.R), lab:'Used v² instead of v³ for spiral length', msg:'The Shortt formula uses v³.'}],
+     hint:'22.2³ / (0.6 × 300).'},
+    {type:'choice', key:'sv2_spwhy', title:'Why spirals?',
+     prompt:'What does the spiral do for drivers?',
+     options:[{t:'Lets curvature and superelevation build up gradually', r:'ok', msg:'Right. No sudden lurch at the tangent point.'},
+      {t:'Makes the road shorter', r:'bad', lab:'Thought transitions shorten the route', msg:'They change curvature gradually; length is a side effect.'},
+      {t:'Allows a smaller radius', r:'mid', lab:'Thought spirals reduce the required radius', msg:'The radius is set by speed and friction; spirals smooth the entry.'}]}],
+   debrief:`A ${fx(SP_L, 0)} m spiral brings drivers smoothly into the curve and gives room to build up superelevation.`},
+
+  {id:36, ch:'curve', art:'vcurve', name:'Low point of the sag', tag:'Calculation',
+   tagline:'Where the water collects',
+   brief:`Finale: the road dips toward the resort gate on a sag curve. Grades are ${SV2.g1}% in and +${SV2.g2}% out, curve length ${SV2.L} m, and the start of the curve (PVC) is at RL ${SV2.z.toFixed(2)} m.`,
+   facts:[[`${SV2.g1}%`,'g₁'],[`+${SV2.g2}%`,'g₂'],[`${SV2.L} m`,'L'],[`${SV2.z.toFixed(2)} m`,'PVC RL']],
+   steps:[
+    {type:'num', key:'sv2_svx', title:'Distance to low point', unit:'m',
+     prompt:'How far from the PVC is the lowest point?', eq:'x = −g₁ L / (g₂ − g₁)', answer:SV2_x, rel:0.005,
+     traps:[{id:'sv2_svxm', v:SV2.L / 2, lab:'Put the low point at the middle of an unsymmetric sag', msg:'The grades differ, so the low point shifts toward the gentler side.'}],
+     hint:'3 × 200 / 5.'},
+    {type:'num', key:'sv2_svz', title:'Low point RL', unit:'m',
+     prompt:'What is the RL of the low point?', eq:'z = z<sub>PVC</sub> + g₁x + (g₂ − g₁)x²/(2L)', answer:SV2_z, abs:0.005,
+     traps:[{id:'sv2_svzt', v:SV2.z + SV2.g1 / 100 * SV2_x, abs:0.005, lab:'Read the RL off the tangent instead of the curve', msg:'Add the parabolic offset (g₂ − g₁)x²/2L.'}],
+     hint:'50 − 3.6 + 1.8.'},
+    {type:'choice', key:'sv2_svdr', title:'Drainage',
+     prompt:'What must go at the low point?',
+     options:[{t:'A drain inlet, so storm water doesn’t pond on the road', r:'ok', msg:'Right. Sag low points collect all the runoff.'},
+      {t:'A speed hump', r:'bad', lab:'Ignored drainage at a sag low point', msg:'The key need is drainage.'},
+      {t:'Nothing special', r:'bad', lab:'Ignored ponding at a sag low point', msg:'Water collects at the low point.'}]}],
+   debrief:`The low point is ${fx(SV2_x, 0)} m from the PVC at RL ${fx(SV2_z, 2)} m. Put the drain there. The resort road is set out. Well done.`}
+);
+
+Object.assign(ART, {
+  x_sag(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Steel tape sagging between two supports">
+    ${tripod(40, 60)}${tripod(320, 60)}<path d="M40 60 Q180 120 320 60" fill="none" stroke="var(--hot)" stroke-width="3"/>
+    <line x1="40" y1="60" x2="320" y2="60" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="150" y="54" class="svgmuted">chord (true)</text><text x="150" y="112" class="svgmuted">tape (sags)</text>
+    ${arrow(320, 60, 350, 60, 'var(--cold)', 2)}<text x="320" y="48" class="svgmuted">P</text></svg>`; },
+  x_trig(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Total station sighting a prism on a tall building">
+    <line x1="20" y1="130" x2="340" y2="130" stroke="var(--line)" stroke-width="3"/>${tripod(60, 96)}
+    <rect x="270" y="20" width="40" height="110" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><rect x="262" y="40" width="56" height="6" fill="var(--ink)"/>
+    <line x1="290" y1="40" x2="290" y2="22" stroke="var(--hot)" stroke-width="2"/><circle cx="290" cy="20" r="4" fill="var(--hot)"/>
+    <line x1="60" y1="96" x2="290" y2="20" stroke="var(--cold)" stroke-width="2" stroke-dasharray="5 4"/><line x1="60" y1="96" x2="290" y2="96" stroke="var(--muted)" stroke-dasharray="3 3"/>
+    <text x="110" y="90" class="svgmuted">α</text><text x="150" y="112" class="svgmuted">HD</text></svg>`; },
+  x_decl(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="True north and magnetic north with declination">
+    ${arrow(180, 140, 180, 14, 'var(--ink)', 2)}<text x="170" y="10" class="svgtext">TN</text>
+    ${arrow(180, 140, 210, 18, 'var(--hot)', 2)}<text x="212" y="16" class="svgmuted">MN</text>
+    ${arrow(180, 140, 320, 90, 'var(--cold)', 3)}<text x="250" y="80" class="svgmuted">line</text>
+    <text x="186" y="40" class="svgmuted">δ</text></svg>`; },
+  x_offsets(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Offsets from a survey line to a curved shoreline">
+    <line x1="30" y1="120" x2="330" y2="120" stroke="var(--ink)" stroke-width="3"/>
+    <path d="M30 120 C80 40 160 30 210 60 S300 110 330 120" fill="var(--cold-soft)" stroke="var(--cold)" stroke-width="2"/>
+    ${[80, 130, 180, 230, 280].map(x => `<line x1="${x}" y1="120" x2="${x}" y2="60" stroke="var(--muted)" stroke-dasharray="3 3"/>`).join('')}
+    <text x="40" y="140" class="svgmuted">offsets every 10 m</text></svg>`; },
+  x_grid(){ return `<svg viewBox="0 0 360 150" role="img" aria-label="Two grid squares with spot heights">
+    <rect x="80" y="30" width="100" height="100" fill="var(--hot-soft)" stroke="var(--ink)" stroke-width="2"/><rect x="180" y="30" width="100" height="100" fill="var(--hot-soft)" stroke="var(--ink)" stroke-width="2"/>
+    ${[[80, 30], [280, 30], [280, 130], [80, 130]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="var(--ink)"/>`).join('')}
+    ${[[180, 30], [180, 130]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="var(--hot)"/>`).join('')}
+    <text x="186" y="24" class="svgmuted">shared (×2)</text></svg>`; }
+});
+}
+// ==== EXTENSION LEVELS END ====
 // ---- Option order ----
 // Options are written correct-first for readability. Shuffle them with a fixed seed per step,
 // so the order is the same on every phone and in the instructor portal (mistake labels use the index).
