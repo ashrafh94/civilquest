@@ -1,0 +1,92 @@
+# Builds the CivilQuest iPhone app in the cloud on a Mac (GitHub's macOS runners).
+#
+# Every change to main:  checks that the iPhone app still builds (no signing, nothing uploaded).
+# "Run workflow" button:  when the four Apple secrets exist (see README), also signs the app
+#                         and uploads it to App Store Connect, where it appears in TestFlight.
+name: iPhone app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Use Xcode 26 (App Store uploads need the iOS 26 SDK)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "::error::No Xcode 26 on this runner. Change runs-on to a newer macOS image."; ls -d /Applications/Xcode*.app; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install app tools
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare app files (bundles the Firebase SDK for offline start)
+        run: node scripts/build-www.mjs
+
+      - name: Create iPhone project, icons and splash screens
+        run: |
+          mkdir -p assets
+          for f in icon-only.png icon-foreground.png icon-background.png splash.png splash-dark.png; do if [ -f "$f" ]; then cp "$f" assets/; fi; done
+          npx cap add ios
+          npx capacitor-assets generate --ios --iconBackgroundColor '#1F6CB0' --splashBackgroundColor '#EAF0F3' --splashBackgroundColorDark '#0D171E'
+          npx cap sync ios
+          # Only standard HTTPS encryption: answers Apple's export compliance question for every build
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" ios/App/App/Info.plist \
+            || /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" ios/App/App/Info.plist
+          # Older Capacitor templates use CocoaPods (a workspace); newer ones use Swift packages (a project)
+          if [ -d ios/App/App.xcworkspace ]; then echo "XC_CONTAINER=-workspace ios/App/App.xcworkspace" >> "$GITHUB_ENV"; else echo "XC_CONTAINER=-project ios/App/App.xcodeproj" >> "$GITHUB_ENV"; fi
+
+      - name: Check the app builds (no signing)
+        if: ${{ github.event_name != 'workflow_dispatch' || env.ASC_KEY_P8_BASE64 == '' }}
+        run: |
+          set -o pipefail
+          xcodebuild $XC_CONTAINER -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            TARGETED_DEVICE_FAMILY=1 CODE_SIGNING_ALLOWED=NO \
+            build | tail -40
+
+      - name: Sign and upload to App Store Connect (TestFlight)
+        if: ${{ github.event_name == 'workflow_dispatch' && env.ASC_KEY_P8_BASE64 != '' }}
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_KEY_P8_BASE64" | tr -d ' \r\n\t' | base64 -D > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild $XC_CONTAINER -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/CivilQuest.xcarchive" \
+            "${AUTH[@]}" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            TARGETED_DEVICE_FAMILY=1 \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            archive | tail -40
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/CivilQuest.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}"
+          echo "Uploaded build 1.0.${{ github.run_number }} (${{ github.run_number }}). It shows in App Store Connect → TestFlight after Apple finishes processing it."
+          rm -f "$KEY"

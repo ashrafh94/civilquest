@@ -3,5 +3,6 @@
   "appName": "CivilQuest",
   "webDir": "www",
   "server": { "androidScheme": "https" },
-  "android": { "backgroundColor": "#EAF0F3" }
+  "android": { "backgroundColor": "#EAF0F3" },
+  "ios": { "backgroundColor": "#EAF0F3", "contentInset": "always" }
 }

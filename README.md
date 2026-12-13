@@ -47,9 +47,9 @@ It uses the same Firebase project as Condenser Lab, in separate collections, so 
 | Instructors without a code | Account is created, but they can't create classes until they subscribe |
 | You (admin, set in `config.js` and `firestore.rules`) | Full access, plus invite codes |
 
-## Phone apps (Android now, iPhone next)
+## Phone apps (Android and iPhone)
 
-The same app is packaged for the stores with Capacitor (`capacitor.config.json`, app ID `com.convironment.civilquest`). The game files and Firebase SDK are bundled inside the app, so it opens offline. Inside the store apps, the instructor screen tells instructors to use the portal in a web browser but has no sign-up or payment link (store rules), there's no install banner, and the Android back button moves back one screen.
+The same app is packaged for the stores with Capacitor (`capacitor.config.json`, app ID `com.convironment.civilquest`). The game files and Firebase SDK are bundled inside the app, so it opens offline. Inside the store apps, the instructor screen tells instructors to use the portal in a web browser but has no sign-up or payment link (store rules), there's no install banner, and the Android back button moves back one screen. Feedback records which app it came from (`web`, `android` or `ios`).
 
 **Automatic Android builds:** every change pushed to `main` runs the **Android app** workflow (GitHub → Actions tab). Each run produces:
 
@@ -57,6 +57,19 @@ The same app is packaged for the stores with Capacitor (`capacitor.config.json`,
 - **CivilQuest-play-bundle**: the signed `.aab` for Google Play. This appears only once the signing secrets are added: under Settings → Secrets and variables → Actions, add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Keep the keystore file and passwords safe: every future update must be signed with the same key.
 
 The app targets Android 16 (API 36), as Google Play requires for new apps.
+
+**Automatic iPhone builds:** the **iPhone app** workflow (`.github/workflows/ios.yml`) runs on a GitHub Mac with Xcode 26, which Apple requires for uploads. The iPhone project is created during the build (like the Android one), set to iPhone only, with the export-compliance answer "no special encryption" filled in.
+
+- On every change pushed to `main`, it checks that the iPhone app still builds. Nothing is signed or uploaded.
+- When you press **Run workflow** (Actions tab → iPhone app), it signs the app and uploads it to App Store Connect, where it appears under TestFlight. This needs:
+  1. Membership of the Apple Developer Program (Convironment, LLC).
+  2. The app created in App Store Connect with the bundle ID `com.convironment.civilquest`.
+  3. An App Store Connect API key with the Admin role (App Store Connect → Users and Access → Integrations → Team Keys). Download the `.p8` file once and keep it safe.
+  4. Four repository secrets (Settings → Secrets and variables → Actions): `APPLE_TEAM_ID` (Membership details page), `ASC_KEY_ID` and `ASC_ISSUER_ID` (shown with the key), and `ASC_KEY_P8_BASE64` (the `.p8` file as base64, for example `base64 -i AuthKey_XXXX.p8 | pbcopy` on a Mac).
+
+  Each upload gets version `1.0.<run number>`. Signing certificates and profiles are created automatically with the API key.
+
+To build on your own Mac instead: `npm install`, `npm run build:www`, `npx cap add ios` (first time only), `npx cap sync ios`, then `npx cap open ios`, choose your team under Signing & Capabilities, and use Product → Archive.
 
 **Store listing basics:** category Education; audience 13+; privacy policy URL `https://convironment.com/civilquest/privacy.html`; data collected: name (entered by the user), app activity (level results), device or other IDs (anonymous sign-in ID); no ads; data encrypted in transit; deletion on request.
 

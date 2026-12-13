@@ -1,6 +1,6 @@
 // ===== Platform app: role choice, class join, courses, chapters, levels =====
 const APP = (typeof CONFIG!=='undefined' && CONFIG.appName) || 'CivilQuest';
-// Running inside the Android/iOS app (Capacitor) rather than a browser
+// Running inside the Android/iOS app (Capacitor) rather than a browser. Capacitor.getPlatform() says which: 'android' or 'ios'.
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform==='function' && window.Capacitor.isNativePlatform());
 const footer = () => `<p class="note footer"><span class="cvby"><svg class="cvmark" viewBox="0 0 82 88" aria-hidden="true"><circle cx="69.0" cy="18.0" r="3.2"/><circle cx="51.6" cy="8.7" r="4.0"/><circle cx="32.0" cy="10.600000000000001" r="4.9"/><circle cx="16.7" cy="23.1" r="5.8"/><circle cx="11.0" cy="42.0" r="6.6"/><circle cx="16.7" cy="60.900000000000006" r="7.5"/><circle cx="32.0" cy="73.4" r="8.3"/><circle cx="51.6" cy="75.3" r="9.2"/><circle cx="69.0" cy="66.0" r="10.0"/></svg>by Convironment</span><br>© ${new Date().getFullYear()} Convironment, LLC · <button class="linkbtn" type="button" data-feedback>Send feedback</button> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>`;
 const app = document.getElementById('app');
@@ -602,7 +602,7 @@ function renderFeedback(ctx){
     const Cn=(window.COURSES||{})[FBK.course]; const Ln=Cn&&FBK.level?Cn.levels.find(l=>l.id===FBK.level):null;
     const rec = {course:FBK.course||'general', courseTitle:Cn?Cn.title:'The app in general', level:Ln?Ln.id:0, levelName:Ln?plain(Ln.name).slice(0,120):'',
       rating:FBK.rating|0, message:msg.slice(0,2000), email:email.slice(0,120), name:String((PROFILE&&PROFILE.name)||'').slice(0,60),
-      classCode:(PROFILE&&PROFILE.classCode)||'', className:String((PROFILE&&PROFILE.className)||'').slice(0,80), platform:NATIVE?'android':'web'};
+      classCode:(PROFILE&&PROFILE.classCode)||'', className:String((PROFILE&&PROFILE.className)||'').slice(0,80), platform:NATIVE?window.Capacitor.getPlatform():'web'};
     const ok = await sendFeedback(rec);
     if (!ok){ btn.disabled=false; btn.textContent='Send feedback'; err.hidden=false; err.textContent='Couldn’t send right now. Check your connection and try again. Your note is still here.'; return; }
     FBK = null;
